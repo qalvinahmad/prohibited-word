@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'src/words.g.dart';
 
-// Data v3: 124 bahasa + regional overrides + emoji + severity.
+// Data v5: 130 bahasa/lokal + regional overrides + emoji + severity.
 // Mesin: trie + word-boundary + separator-skip; locale; remote update opsional.
 
 const _leet = {'@': 'a', '4': 'a', '8': 'b', '(': 'c', '3': 'e', '1': 'i', '!': 'i', '0': 'o', r'$': 's', '5': 's', '7': 't', '+': 't', 'v': 'u', '#': 'h'};
@@ -270,7 +270,7 @@ int _dbSeverity(String lang, String word) {
   if (_remoteDb != null) {
     final spec = (_remoteDb!['langs'] as Map)[lang];
     for (final e in (spec['words'] as List)) {
-      if ((e as Map)['w'] == word) return ((e as Map)['s'] as int?) ?? 2;
+      if ((e as Map)['w'] == word) return (e['s'] as int?) ?? 2;
     }
     return 2;
   }
@@ -379,7 +379,7 @@ _Engine _getEngine(List<String> langs, String region, List<String>? categories, 
     ((_remoteDb!['phrases'] as Map?) ?? {}).forEach((key, items) {
       final det = (key as String).startsWith('scam_') ? 'scam' : 'sensitive';
       if (!detectors.contains(det)) return;
-      final typ = (key as String).split('_').sublist(1).join('_');
+      final typ = key.split('_').sublist(1).join('_');
       for (final p in (items as List)) {
         final m = p as Map;
         final pl = (m['lang'] as String?) ?? '';

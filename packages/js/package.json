@@ -1,1 +1,40 @@
-{"author": "qalvinahmad", "description": "Form profanity validation — 124 languages, offline-first", "homepage": "https://github.com/qalvinahmad/prohibited-word#readme", "bugs": "https://github.com/qalvinahmad/prohibited-word/issues", "repository": {"type": "git", "url": "https://github.com/qalvinahmad/prohibited-word.git", "directory": "packages/js"}, "exports": {"./package.json": "./package.json", ".": {"import": "./src/index.js", "types": "./src/index.d.ts"}}, "files": ["src", "words.json"], "keywords": ["profanity", "validation", "form", "indonesia"], "license": "MIT", "main": "./src/index.js", "name": "prohibited-word", "type": "module", "version": "0.1.0"}
+{
+  "name": "prohibited-word",
+  "version": "0.1.0",
+  "description": "Form profanity validation, 130 languages and locales, offline-first",
+  "author": "qalvinahmad",
+  "license": "MIT",
+  "type": "module",
+  "main": "./src/index.js",
+  "types": "./src/index.d.ts",
+  "exports": {
+    "./package.json": "./package.json",
+    ".": {
+      "types": "./src/index.d.ts",
+      "import": "./src/index.js"
+    }
+  },
+  "files": [
+    "src",
+    "NOTICE.md"
+  ],
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "profanity",
+    "validation",
+    "form",
+    "indonesia"
+  ],
+  "homepage": "https://github.com/qalvinahmad/prohibited-word#readme",
+  "bugs": "https://github.com/qalvinahmad/prohibited-word/issues",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/qalvinahmad/prohibited-word.git",
+    "directory": "packages/js"
+  }
+}

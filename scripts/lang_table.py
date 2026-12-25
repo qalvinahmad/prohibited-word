@@ -12,7 +12,7 @@ SITE = "https://qalvinahmad.github.io/prohibited-word"
 
 
 def fmt(n: int) -> str:
-    return f"{n:,}".replace(",", ".")
+    return f"{n:,}"
 
 
 def main():

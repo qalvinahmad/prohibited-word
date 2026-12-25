@@ -1,6 +1,6 @@
 // Package prohibitedword validates form input against a multilingual wordlist.
 //
-// Data v3: 124 bahasa + regional overrides + emoji map + severity.
+// Data v5: 130 bahasa/lokal + regional overrides + emoji map + severity.
 // Sumber: safe_text (MIT (c) 2024 Ronit Rameja) + kurasi.
 // Mesin: trie + word-boundary + separator-skip; locale; remote update opsional.
 package prohibitedword

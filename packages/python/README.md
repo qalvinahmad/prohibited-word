@@ -1,10 +1,12 @@
-# prohibited-word (PyPI)
+# prohibited-word (Python)
 
 Form profanity validation — 130 languages & locales, offline-first.
 Part of the [prohibited-word monorepo](https://github.com/qalvinahmad/prohibited-word).
 
+Not on PyPI yet. Install from GitHub:
+
 ```bash
-pip install prohibited-word
+pip install "git+https://github.com/qalvinahmad/prohibited-word#subdirectory=packages/python"
 ```
 
 ```python

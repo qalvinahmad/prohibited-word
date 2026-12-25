@@ -1,10 +1,13 @@
 name: prohibited_word
-description: Form profanity validation — 124 languages, offline-first, leet-aware.
+description: Form profanity validation — 130 languages and locales, offline-first, with leet-speak and separator-evasion detection.
 version: 0.1.0
 repository: https://github.com/qalvinahmad/prohibited-word
 issue_tracker: https://github.com/qalvinahmad/prohibited-word/issues
 environment:
   sdk: ^3.0.0
+dev_dependencies:
+  lints: ">=4.0.0 <7.0.0"
+  test: ^1.25.0
 topics:
   - text-processing
   - validation

@@ -1,7 +1,7 @@
 Pod::Spec.new do |s|
   s.name         = 'ProhibitedWord'
   s.version      = '0.1.0'
-  s.summary      = 'Prohibited-word form validation, 124 languages, offline.'
+  s.summary      = 'Prohibited-word form validation, 130 languages and locales, offline.'
   s.homepage     = 'https://github.com/qalvinahmad/prohibited-word'
   s.license      = { type: 'MIT', file: 'LICENSE' }
   s.author       = { 'qalvinahmad' => 'https://github.com/qalvinahmad' }

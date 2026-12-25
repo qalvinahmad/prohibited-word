@@ -1,4 +1,4 @@
-# ProhibitedWord (SPM + CocoaPods)
+# ProhibitedWord (Swift)
 
 Form profanity validation — 130 languages & locales, offline-first.
 Part of the [prohibited-word monorepo](https://github.com/qalvinahmad/prohibited-word).
@@ -11,8 +11,10 @@ dependencies: [.package(url: "https://github.com/qalvinahmad/prohibited-word.git
 
 ## CocoaPods
 
+Not on the CocoaPods trunk yet. Point the pod at the repository tag:
+
 ```ruby
-pod 'ProhibitedWord', '~> 0.1'
+pod 'ProhibitedWord', :git => 'https://github.com/qalvinahmad/prohibited-word.git', :tag => '0.1.0'
 ```
 
 ```swift

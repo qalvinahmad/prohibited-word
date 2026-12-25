@@ -20,6 +20,10 @@ LITE_DESTS = [
     "packages/swift/Sources/ProhibitedWord/words-lite.json",
 ]
 
+# MIT + dataset attribution must travel with every published package.
+LEGAL = ["LICENSE", "NOTICE.md"]
+LEGAL_DESTS = ["packages/js", "packages/dart", "packages/python", "packages/go", "packages/swift"]
+
 def _copy(src: Path, dest: str):
     p = ROOT / dest
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -35,6 +39,10 @@ def main():
     for d in LITE_DESTS:
         _copy(LITE, d)
         print("synced", d)
+    for d in LEGAL_DESTS:
+        for name in LEGAL:
+            _copy(ROOT / name, f"{d}/{name}")
+        print("synced legal", d)
     print(f"({total} kata, {len(data['langs'])} bahasa)")
 
 if __name__ == "__main__":

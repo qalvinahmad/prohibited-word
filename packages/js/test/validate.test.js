@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { validate, contains } from '../src/index.js';
+import { validate, contains, censor } from '../src/index.js';
 
 describe('prohibited-word', () => {
   it('exact', () => assert.equal(contains('kamu anjing'), true));
@@ -61,5 +61,23 @@ describe('prohibited-word', () => {
     assert.equal(r.found[0].action, 'help');
     assert.equal(contains('main slot gacor', { detectors: ['sensitive'] }), true);
     assert.equal(validate('chat wa aja ya', { detectors: ['sensitive'] }).needsReview, true);
+  });
+  it('censor-masks-every-hit', () => {
+    assert.equal(censor('shut up bitch'), '**** up *****');
+    assert.equal(censor('shit shit'), '**** ****');
+    assert.equal(censor('SHIT Shit', '#'), '#### ####');
+  });
+  it('censor-leet-and-separators', () => {
+    assert.equal(censor('you are sh1t'), 'you are ****');
+    assert.equal(censor('s.h.i.t indeed', '*', { locale: 'en-US' }), '******* indeed');
+  });
+  it('censor-keeps-clean-text', () => {
+    assert.equal(censor('Scunthorpe  is a town', '*', { locale: 'en-US' }), 'Scunthorpe  is a town');
+    assert.equal(censor(null), '');
+  });
+  it('everyday-word-fine', () => assert.equal(contains('i am fine', { locale: 'en-US' }), false));
+  it('censor-options', () => {
+    assert.equal(censor('shit test', '*', { locale: 'en-US', whitelist: ['shit'] }), 'shit test');
+    assert.equal(censor('call +14155552671', '*', { detectors: ['pii'] }), 'call ************');
   });
 });

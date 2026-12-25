@@ -6,9 +6,9 @@
     js: {
       label: 'JavaScript / TypeScript',
       filename: 'validator.js',
-      cmd: 'npm install prohibited-word',
+      cmd: 'git clone --depth 1 https://github.com/qalvinahmad/prohibited-word && npm install ./prohibited-word/packages/js',
       code: [
-        "// 1. Import the validator from npm",
+        "// 1. Import the validator",
         "import { validate, contains, censor } from 'prohibited-word';",
         "",
         "// 2. Validate user form input",
@@ -34,9 +34,9 @@
     python: {
       label: 'Python',
       filename: 'validator.py',
-      cmd: 'pip install prohibited-word',
+      cmd: 'pip install "git+https://github.com/qalvinahmad/prohibited-word#subdirectory=packages/python"',
       code: [
-        "# 1. Import the validator from PyPI",
+        "# 1. Import the validator",
         "from prohibited_word import validate, contains",
         "",
         "# 2. Validate a comment input",
@@ -90,7 +90,7 @@
     flutter: {
       label: 'Flutter / Dart',
       filename: 'validator.dart',
-      cmd: 'flutter pub add prohibited_word',
+      cmd: 'flutter pub add prohibited_word --git-url=https://github.com/qalvinahmad/prohibited-word.git --git-path=packages/dart',
       code: [
         "import 'package:flutter/material.dart';",
         "import 'package:prohibited_word/prohibited_word.dart';",
@@ -140,7 +140,7 @@
     cli: {
       label: 'CLI Terminal',
       filename: 'Terminal',
-      cmd: 'brew install qalvinahmad/tap/prohibited-word',
+      cmd: 'go install github.com/qalvinahmad/prohibited-word/packages/go/cmd/prohibited-word@latest',
       code: [
         "# 1. Check text directly via arguments:",
         "prohibited-word --locale en-US \"shut up bitch\"",
@@ -398,15 +398,24 @@
     if (r.found && r.found.length > 0) {
       highlightBox.style.display = 'block';
       violationsBox.style.display = 'block';
-      el('violations-count').textContent = r.found.length + ' findings';
+      el('violations-count').textContent = r.found.length + (r.found.length === 1 ? ' finding' : ' findings');
 
-      // Build highlighted HTML
-      var highlightedHTML = escapeHtml(rawText);
+      // Build highlighted HTML. censor() keeps the text length, so masking with
+      // NUL marks the exact spans, including leet and separator evasion.
+      var marked = window.ProhibitedWord.censor(rawText, '\u0000', opts);
+      var hit = [];
+      for (var i = 0; i < rawText.length; i++) hit[i] = marked[i] === '\u0000';
       r.found.forEach(function (f) {
-        if (!f.word) return;
-        var reg = new RegExp('(' + escapeRegExp(f.word) + ')', 'gi');
-        highlightedHTML = highlightedHTML.replace(reg, '<mark class="flagged-token" title="' + escapeHtml(f.detector + ' · ' + f.action) + '">$1</mark>');
+        if (f.action === 'block' || f.index < 0) return;
+        for (var j = f.index; j < f.index + f.word.length; j++) hit[j] = true;
       });
+      var highlightedHTML = '';
+      for (var from = 0, to; from < rawText.length; from = to) {
+        to = from + 1;
+        while (to < rawText.length && hit[to] === hit[from]) to++;
+        var part = escapeHtml(rawText.slice(from, to));
+        highlightedHTML += hit[from] ? '<mark class="flagged-token">' + part + '</mark>' : part;
+      }
       el('highlighted-output').innerHTML = highlightedHTML;
 
       // Build chips list
@@ -448,23 +457,20 @@
     });
   }
 
-  function escapeRegExp(string) {
-    return String(string).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  }
 
   function fillStats(db) {
     var langs = Object.keys(db.langs || {});
     var total = langs.reduce(function (n, l) { return n + (db.langs[l].words || []).length; }, 0);
     var starter = langs.filter(function (l) { return db.langs[l].maturity === 'starter'; }).length;
     var regional = langs.filter(function (l) { return db.langs[l].maturity === 'regional'; }).length;
-    var verified = langs.filter(function (l) { return db.langs[l].maturity === 'verified' || db.langs[l].maturity === 'tier1'; }).length;
+    var verified = langs.filter(function (l) { return db.langs[l].maturity === 'verified' || db.langs[l].maturity === 'curated'; }).length;
 
     el('stat-langs').textContent = langs.length;
     el('stat-words').textContent = total.toLocaleString('en-US');
     el('stat-regions').textContent = Object.keys(db.regions || {}).length;
     el('stat-emoji').textContent = Object.keys(db.emoji || {}).length;
 
-    el('maturity-note').textContent = 'Supporting ' + langs.length + ' languages: ' + verified + ' Tier 1 Verified, ' + regional + ' Tier 2 Regional, and ' + starter + ' Tier 3 Starter.';
+    el('maturity-note').textContent = 'Supporting ' + langs.length + ' languages: ' + verified + ' Tier 1 Curated, ' + regional + ' Tier 2 Regional, and ' + starter + ' Tier 3 Starter.';
   }
 
   function initThemeToggle() {

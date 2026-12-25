@@ -1,14 +1,15 @@
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [project]
 name = "prohibited-word"
 version = "0.1.0"
-description = "Form profanity validation — 124 languages, offline-first"
+description = "Form profanity validation — 130 languages and locales, offline-first"
 readme = "README.md"
 requires-python = ">=3.9"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE", "NOTICE.md"]
 keywords = ["profanity", "validation", "content-moderation"]
 
 [project.urls]
@@ -18,4 +19,4 @@ Issues = "https://github.com/qalvinahmad/prohibited-word/issues"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/prohibited_word"]
-artifacts = ["src/prohibited_word/words.json"]
+artifacts = ["src/prohibited_word/*.json"]

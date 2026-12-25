@@ -1,4 +1,4 @@
-"""Prohibited-word form validation — 124 bahasa, offline + remote update opsional.
+"""Prohibited-word form validation — 130 bahasa/lokal, offline + remote update opsional.
 
 Data: safe_text (MIT (c) 2024 Ronit Rameja) + kurasi v3.
 Mesin: trie + word-boundary + separator-skip; locale (lang+region);

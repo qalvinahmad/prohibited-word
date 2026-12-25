@@ -1,11 +1,16 @@
-# prohibited_word (pub.dev)
+# prohibited_word (Dart and Flutter)
 
 Form profanity validation for Dart & Flutter — 130 languages & locales, offline-first.
 Part of the [prohibited-word monorepo](https://github.com/qalvinahmad/prohibited-word).
 
+Not on pub.dev yet. Install from GitHub:
+
 ```yaml
 dependencies:
-  prohibited_word: ^0.1.0
+  prohibited_word:
+    git:
+      url: https://github.com/qalvinahmad/prohibited-word.git
+      path: packages/dart
 ```
 
 ```dart

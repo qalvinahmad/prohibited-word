@@ -55,6 +55,10 @@ def dart_escape(s: str) -> str:
     return s.replace("\\", "\\\\").replace("'", "\\'").replace("$", "\\$").replace("\n", "\\n")
 
 
+# Upstream entries that collapse to an everyday word once separators are stripped.
+EXCLUDED = {("f.i.n.e.", "en-us")}
+
+
 def main():
     curated: dict[tuple[str, str], str] = {}
     for lang, word, cat in CURATED_CATEGORIES:
@@ -71,7 +75,7 @@ def main():
                 continue
             for raw in parse_dart_file(f):
                 w = raw.strip()
-                if not w or (w.casefold(), target_code) in base:
+                if not w or (w.casefold(), target_code) in base or (w.casefold(), target_code) in EXCLUDED:
                     continue
                 base[(w.casefold(), target_code)] = {"w": w, "s": 2}
                 if (w.casefold(), target_code) in curated:

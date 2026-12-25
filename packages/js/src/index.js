@@ -29,6 +29,35 @@ export function normalize(text) {
   return s.replace(/\s+/g, ' ').trim();
 }
 
+// normalize() per karakter + posisi asal di teks asli, supaya censor() bisa
+// menutup span yang tepat (kata berulang, leet, dan separator evasion).
+const PICTO = /\p{Extended_Pictographic}/u;
+const EMOJI_TAIL = /[\uFE0F\p{Emoji_Modifier}]/u;
+function originMap(original) {
+  const flat = [];
+  let pos = 0;
+  for (const c of original) {
+    const start = pos;
+    pos += c.length;
+    const folded = [...c.toLowerCase().normalize('NFKD').replace(DIA, '')];
+    if (!folded.length && flat.length) flat[flat.length - 1].end = pos;
+    for (const f of folded) flat.push({ ch: LEET[f] ?? f, start, end: pos });
+  }
+  const out = [];
+  const space = (at) => { if (out.length && out[out.length - 1].ch !== ' ') out.push({ ch: ' ', start: at, end: at }); };
+  for (let i = 0; i < flat.length; i++) {
+    const r = flat[i];
+    if (/\s/.test(r.ch)) { space(r.start); continue; }
+    if (!PICTO.test(r.ch)) { out.push(r); continue; }
+    space(r.start);
+    out.push(r);
+    if (flat[i + 1] && EMOJI_TAIL.test(flat[i + 1].ch)) out.push(flat[++i]);
+    space(out[out.length - 1].end);
+  }
+  if (out.length && out[out.length - 1].ch === ' ') out.pop();
+  return out;
+}
+
 export function emojiKey(e) {
   return String(e).replace(EMOJI_STRIP, '');
 }
@@ -322,10 +351,7 @@ function resolveOpts(opts = {}) {
   };
 }
 
-export function validate(text, opts) {
-  const original = String(text ?? '');
-  if (!original.trim()) return { isValid: true, needsReview: false, needsHelp: false, maxSeverity: 0, found: [] };
-  const o = resolveOpts(opts);
+function scanWords(original, o) {
   const t = getEngine(o);
   const norm = normalize(original);
   const runes = Array.from(norm);
@@ -338,6 +364,14 @@ export function validate(text, opts) {
     if (kept.length && kept[kept.length - 1].end >= h.end) continue;
     kept.push(h);
   }
+  return { t, kept, norm };
+}
+
+export function validate(text, opts) {
+  const original = String(text ?? '');
+  if (!original.trim()) return { isValid: true, needsReview: false, needsHelp: false, maxSeverity: 0, found: [] };
+  const o = resolveOpts(opts);
+  const { t, kept } = scanWords(original, o);
   const lo = original.toLowerCase();
   const found = kept.map((h) => ({
     word: t.entries[h.idx].word,
@@ -392,16 +426,37 @@ export function contains(text, opts) {
   return !validate(text, opts).isValid;
 }
 
-export function censor(text, mask = '*') {
-  const r = validate(text);
-  let out = String(text ?? '');
-  const done = new Set();
-  for (const f of r.found) {
-    if (f.action !== 'block' || f.index < 0 || done.has(f.index)) continue;
-    done.add(f.index);
-    out = out.slice(0, f.index) + mask.repeat(f.word.length) + out.slice(f.index + f.word.length);
+export function censor(text, mask = '*', opts) {
+  const original = String(text ?? '');
+  if (!original.trim()) return original;
+  const { t, kept, norm } = scanWords(original, resolveOpts(opts));
+  const spans = [];
+  const map = originMap(original);
+  const mapped = map.map((r) => r.ch).join('') === norm;
+  if (mapped) {
+    for (const h of kept) {
+      if (t.entries[h.idx].action !== 'block') continue;
+      const tail = map[h.end];
+      const last = tail && EMOJI_TAIL.test(tail.ch) ? tail : map[h.end - 1];
+      spans.push([map[h.start].start, last.end]);
+    }
   }
-  return out;
+  // Hit tanpa posisi trie (PII/scam), atau bila peta tidak cocok: pakai index.
+  for (const f of validate(original, opts).found) {
+    if (f.action !== 'block' || f.index < 0) continue;
+    if (mapped && !['pii', 'scam'].includes(f.via)) continue;
+    spans.push([f.index, f.index + f.word.length]);
+  }
+  spans.sort((x, y) => x[0] - y[0]);
+  let out = '';
+  let at = 0;
+  for (const [start, end] of spans) {
+    if (end <= at) continue;
+    const from = Math.max(start, at);
+    out += original.slice(at, from) + mask.repeat(end - from);
+    at = end;
+  }
+  return out + original.slice(at);
 }
 
 // ---- Remote update (offline-first; panggil eksplisit bila perlu) ----

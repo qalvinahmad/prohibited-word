@@ -3,7 +3,7 @@ import Foundation
 import FoundationNetworking
 #endif
 
-// Data v3: 124 bahasa + regional overrides + emoji + severity.
+// Data v5: 130 bahasa/lokal + regional overrides + emoji + severity.
 // Mesin: trie + word-boundary + separator-skip; locale; remote update opsional.
 
 public struct FoundWord: Sendable { public let word: String; public let category: String; public let severity: Int; public let via: String; public let confidence: Double; public let detector: String; public let type: String; public let action: String; public let index: Int }

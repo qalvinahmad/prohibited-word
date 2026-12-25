@@ -282,22 +282,56 @@
     };
   }
 
+  // normalize() per karakter + posisi asal di teks asli, supaya censor() bisa
+  // menutup span yang tepat (kata berulang, leet, dan separator evasion).
+  const PICTO = /\p{Extended_Pictographic}/u;
+  const EMOJI_TAIL = /[\uFE0F\p{Emoji_Modifier}]/u;
+  function originMap(original) {
+    const flat = [];
+    let pos = 0;
+    for (const c of original) {
+      const start = pos;
+      pos += c.length;
+      const folded = [...c.toLowerCase().normalize('NFKD').replace(DIA, '')];
+      if (!folded.length && flat.length) flat[flat.length - 1].end = pos;
+      for (const f of folded) flat.push({ ch: LEET[f] ?? f, start, end: pos });
+    }
+    const out = [];
+    const space = (at) => { if (out.length && out[out.length - 1].ch !== ' ') out.push({ ch: ' ', start: at, end: at }); };
+    for (let i = 0; i < flat.length; i++) {
+      const r = flat[i];
+      if (/\s/.test(r.ch)) { space(r.start); continue; }
+      if (!PICTO.test(r.ch)) { out.push(r); continue; }
+      space(r.start);
+      out.push(r);
+      if (flat[i + 1] && EMOJI_TAIL.test(flat[i + 1].ch)) out.push(flat[++i]);
+      space(out[out.length - 1].end);
+    }
+    if (out.length && out[out.length - 1].ch === ' ') out.pop();
+    return out;
+  }
+
+  function scanWords(original, o) {
+    const t = getEngine(o);
+    const norm = normalize(original);
+    const runes = Array.from(norm);
+    const isAlnum = runes.map((c) => ALNUM.test(c));
+    const hits = [];
+    scanTrie(t.trie, runes, isAlnum, t.free, hits);
+    hits.sort((a, b) => a.start - b.start || b.end - a.end || a.idx - b.idx);
+    const kept = [];
+    for (const h of hits) {
+      if (kept.length && kept[kept.length - 1].end >= h.end) continue;
+      kept.push(h);
+    }
+    return { t, kept, norm };
+  }
+
   function validate(text, opts) {
     var original = String(text == null ? '' : text);
     if (!original.trim()) return { isValid: true, needsReview: false, needsHelp: false, maxSeverity: 0, found: [] };
     var o = resolveOpts(opts);
-    var t = getEngine(o);
-    var norm = normalize(original);
-    var runes = Array.from(norm);
-    var isAlnum = runes.map(function (c) { return ALNUM.test(c); });
-    var hits = [];
-    scanTrie(t.trie, runes, isAlnum, t.free, hits);
-    hits.sort(function (a, b) { return a.start - b.start || b.end - a.end || a.idx - b.idx; });
-    var kept = [];
-    hits.forEach(function (h) {
-      if (kept.length && kept[kept.length - 1].end >= h.end) return;
-      kept.push(h);
-    });
+    var scan = scanWords(original, o), t = scan.t, kept = scan.kept;
     var lo = original.toLowerCase();
     var found = kept.map(function (h) {
       return { word: t.entries[h.idx].word, category: t.entries[h.idx].category, severity: t.entries[h.idx].severity, via: t.entries[h.idx].via, confidence: t.entries[h.idx].confidence, detector: t.entries[h.idx].detector, type: t.entries[h.idx].type, action: t.entries[h.idx].action, index: lo.indexOf(t.entries[h.idx].word) };
@@ -332,25 +366,46 @@
     };
   }
 
+  function censor(text, mask, opts) {
+    mask = mask || '*';
+    const original = String(text ?? '');
+    if (!original.trim()) return original;
+    const { t, kept, norm } = scanWords(original, resolveOpts(opts));
+    const spans = [];
+    const map = originMap(original);
+    const mapped = map.map((r) => r.ch).join('') === norm;
+    if (mapped) {
+      for (const h of kept) {
+        if (t.entries[h.idx].action !== 'block') continue;
+        const tail = map[h.end];
+        const last = tail && EMOJI_TAIL.test(tail.ch) ? tail : map[h.end - 1];
+        spans.push([map[h.start].start, last.end]);
+      }
+    }
+    // Hit tanpa posisi trie (PII/scam), atau bila peta tidak cocok: pakai index.
+    for (const f of validate(original, opts).found) {
+      if (f.action !== 'block' || f.index < 0) continue;
+      if (mapped && !['pii', 'scam'].includes(f.via)) continue;
+      spans.push([f.index, f.index + f.word.length]);
+    }
+    spans.sort((x, y) => x[0] - y[0]);
+    let out = '';
+    let at = 0;
+    for (const [start, end] of spans) {
+      if (end <= at) continue;
+      const from = Math.max(start, at);
+      out += original.slice(at, from) + mask.repeat(end - from);
+      at = end;
+    }
+    return out + original.slice(at);
+  }
+
   global.ProhibitedWord = {
     loadDataset: function (db) { DB = db; DICT_ID = DB.version + ':' + Object.keys(DB.langs || {}).length; trieCache.clear(); },
     datasetInfo: function () { return { version: DB.version, released: DB.meta && DB.meta.released, langs: Object.keys(DB.langs || {}).length }; },
     validate: validate,
     contains: function (text, opts) { return !validate(text, opts).isValid; },
-    censor: function (text, mask, opts) {
-      mask = mask || '*';
-      var r = validate(text, opts);
-      var out = String(text == null ? '' : text);
-      var done = {};
-      (r.found || []).forEach(function (f) {
-        if (f.action !== 'block' || f.index < 0 || done[f.index]) return;
-        done[f.index] = true;
-        var rep = '';
-        for (var i = 0; i < f.word.length; i++) rep += mask;
-        out = out.slice(0, f.index) + rep + out.slice(f.index + f.word.length);
-      });
-      return out;
-    },
+    censor: censor,
     normalize: normalize,
     parseLocale: parseLocale
   };

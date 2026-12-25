@@ -1,39 +1,48 @@
 # prohibited-word
 
-[![npm](https://img.shields.io/npm/v/prohibited-word?logo=npm)](https://www.npmjs.com/package/prohibited-word)
-[![pub package](https://img.shields.io/pub/v/prohibited_word?logo=dart)](https://pub.dev/packages/prohibited_word)
-[![pub points](https://img.shields.io/pub/points/prohibited_word)](https://pub.dev/packages/prohibited_word/score)
-[![PyPI](https://img.shields.io/pypi/v/prohibited-word?logo=pypi)](https://pypi.org/project/prohibited-word/)
 [![Go Reference](https://pkg.go.dev/badge/github.com/qalvinahmad/prohibited-word/packages/go.svg)](https://pkg.go.dev/github.com/qalvinahmad/prohibited-word/packages/go)
-[![CocoaPods](https://img.shields.io/cocoapods/v/ProhibitedWord?logo=cocoapods)](https://cocoapods.org/pods/ProhibitedWord)
 [![SPM](https://img.shields.io/github/v/tag/qalvinahmad/prohibited-word?label=SPM&logo=swift)](https://github.com/qalvinahmad/prohibited-word/tags)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](docs/CONTRIBUTING-langs.md)
-[![Stars](https://img.shields.io/github/stars/qalvinahmad/prohibited-word?style=social)](https://github.com/qalvinahmad/prohibited-word/stargazers)
-[![Live Demo](https://img.shields.io/badge/demo-GitHub_Pages-blue?logo=github)](https://qalvinahmad.github.io/prohibited-word/)
+[![Live demo](https://img.shields.io/badge/demo-GitHub_Pages-blue?logo=github)](https://qalvinahmad.github.io/prohibited-word/)
 
-Form profanity validation — **130 languages & locales, ~56,000 words/phrases**,
-locale + region + emoji + symbols + severity + **confidence** layers.
-Offline-first, one monorepo,
-seven registries. **[Try the live demo](https://qalvinahmad.github.io/prohibited-word/)**.
+Form profanity validation for JavaScript, Dart, Python, Go and Swift. One shared
+dataset of about 56,000 words and phrases in 130 languages and locales, with
+region, emoji, symbol, severity and confidence layers. It runs offline.
+[Try the live demo](https://qalvinahmad.github.io/prohibited-word/).
 
-| Package | Registry | Install |
-|---|---|---|
-| `packages/js` | [npm](https://www.npmjs.com/package/prohibited-word) | `npm install prohibited-word` |
-| `packages/dart` | [pub.dev](https://pub.dev/packages/prohibited_word) | `dart pub add prohibited_word` |
-| `packages/python` | [PyPI](https://pypi.org/project/prohibited-word/) | `pip install prohibited-word` |
-| `packages/go` | [pkg.go.dev](https://pkg.go.dev/github.com/qalvinahmad/prohibited-word/packages/go) | `go get github.com/qalvinahmad/prohibited-word/packages/go` |
-| `packages/go/cmd` | Homebrew (via tap) | `brew install qalvinahmad/tap/prohibited-word` |
-| `packages/swift` | [SPM](https://github.com/qalvinahmad/prohibited-word/tags) + [CocoaPods](https://cocoapods.org/pods/ProhibitedWord) | `.package(url: ..., from: "0.1.0")` / `pod 'ProhibitedWord'` |
+## Install
+
+Go modules and Swift Package Manager install straight from this repository's
+tags. The JavaScript, Dart and Python packages are **not on npm, pub.dev or PyPI
+yet**, so install them from GitHub:
+
+| Language | Install |
+|---|---|
+| Go | `go get github.com/qalvinahmad/prohibited-word/packages/go` |
+| CLI (Go) | `go install github.com/qalvinahmad/prohibited-word/packages/go/cmd/prohibited-word@latest` |
+| Python | `pip install "git+https://github.com/qalvinahmad/prohibited-word#subdirectory=packages/python"` |
+| JavaScript | `git clone --depth 1 https://github.com/qalvinahmad/prohibited-word` then `npm install ./prohibited-word/packages/js` |
+| Swift | `.package(url: "https://github.com/qalvinahmad/prohibited-word.git", from: "0.1.0")` |
+
+Dart and Flutter, in `pubspec.yaml`:
+
+```yaml
+dependencies:
+  prohibited_word:
+    git:
+      url: https://github.com/qalvinahmad/prohibited-word.git
+      path: packages/dart
+```
 
 ## Quick start
 
 ```js
 import { validate, contains, censor } from 'prohibited-word';
 
-validate('piss off');
-// { isValid: false, maxSeverity: 2,
-//   found: [{ word: 'piss off', category: 'profanity', severity: 2, via: 'word', confidence: 0.7, index: 0 }] }
+validate('piss off', { locale: 'en-US' });
+// { isValid: false, needsReview: false, needsHelp: false, maxSeverity: 2,
+//   found: [{ word: 'piss off', category: 'profanity', severity: 2, via: 'word', confidence: 0.7,
+//             detector: 'profanity', type: 'profanity', action: 'block', index: 0 }] }
 
 contains('you are sh1t');                   // true  (leet-speak)
 contains('f.u.c.k you');                    // true  (separator evasion)
@@ -44,7 +53,13 @@ validate('you are a bastard', { minSeverity: 3 });    // clean (severity thresho
 validate('shut up bitch', { minConfidence: 0.8 });    // clean (confidence threshold 0..1 per hit)
 validate('meeting room 13', { locale: 'en-US' }); // needsReview (standalone symbols 4/9/13/17/666 by region)
 censor('shut up bitch');                    // '**** up *****'
+censor('you are sh1t');                     // 'you are ****'
 ```
+
+**Pass a `locale` (or `lang`) whenever you know it.** Without one, all 130 word
+lists apply at once, and a word that is harmless in one language can be flagged by
+another: `contains('come')` is `true`, `contains('come', { locale: 'en-US' })` is
+`false`.
 
 ## Detector layers (donation & community apps)
 
@@ -98,7 +113,7 @@ To avoid overclaiming and ensure reliability, dataset coverage is categorized in
 | 1 | Afrikaans | `af` | Tier 1 (Curated) | 256 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-af) |
 | 2 | Albanian | `sq` | Tier 1 (Curated) | 179 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-sq) |
 | 3 | Amharic | `am` | Tier 1 (Curated) | 50 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-am) |
-| 4 | Arabic | `ar` | Tier 1 (Curated) | 1.271 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-ar) |
+| 4 | Arabic | `ar` | Tier 1 (Curated) | 1,271 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-ar) |
 | 5 | Armenian | `hy` | Tier 1 (Curated) | 267 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-hy) |
 | 6 | Assamese | `as` | Tier 3 (Starter) | 6 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-as) |
 | 7 | Azerbaijani | `az` | Tier 1 (Curated) | 37 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-az) |
@@ -115,24 +130,24 @@ To avoid overclaiming and ensure reliability, dataset coverage is categorized in
 | 18 | Croatian | `hr` | Tier 1 (Curated) | 242 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-hr) |
 | 19 | Czech | `cs` | Tier 1 (Curated) | 224 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-cs) |
 | 20 | Danish | `da` | Tier 1 (Curated) | 185 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-da) |
-| 21 | Dutch | `nl` | Tier 1 (Curated) | 1.224 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-nl) |
-| 22 | Dutch (Belgium) | `nl-be` | Tier 2 (Regional) | 1.229 (5 + 1.224 base) | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-nl-be) |
-| 23 | English (UK) | `en-gb` | Tier 2 (Regional) | 12.674 (9 + 12.665 base) | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-en-gb) |
-| 24 | English (US) | `en-us` | Tier 1 (Curated) | 12.665 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-en-us) |
-| 25 | English (Australia) | `en-au` | Tier 2 (Regional) | 12.671 (6 + 12.665 base) | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-en-au) |
-| 26 | English (Canada) | `en-ca` | Tier 2 (Regional) | 12.669 (4 + 12.665 base) | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-en-ca) |
-| 27 | English (India) | `en-in` | Tier 2 (Regional) | 12.671 (6 + 12.665 base) | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-en-in) |
-| 28 | English (Singapore) | `en-sg` | Tier 2 (Regional) | 12.672 (7 + 12.665 base) | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-en-sg) |
-| 29 | English (New Zealand) | `en-nz` | Tier 2 (Regional) | 12.669 (4 + 12.665 base) | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-en-nz) |
-| 30 | English (Ireland) | `en-ie` | Tier 2 (Regional) | 12.671 (6 + 12.665 base) | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-en-ie) |
-| 31 | English (South Africa) | `en-za` | Tier 2 (Regional) | 12.672 (7 + 12.665 base) | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-en-za) |
+| 21 | Dutch | `nl` | Tier 1 (Curated) | 1,224 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-nl) |
+| 22 | Dutch (Belgium) | `nl-be` | Tier 2 (Regional) | 1,229 (5 + 1,224 base) | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-nl-be) |
+| 23 | English (UK) | `en-gb` | Tier 2 (Regional) | 12,673 (9 + 12,664 base) | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-en-gb) |
+| 24 | English (US) | `en-us` | Tier 1 (Curated) | 12,664 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-en-us) |
+| 25 | English (Australia) | `en-au` | Tier 2 (Regional) | 12,670 (6 + 12,664 base) | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-en-au) |
+| 26 | English (Canada) | `en-ca` | Tier 2 (Regional) | 12,668 (4 + 12,664 base) | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-en-ca) |
+| 27 | English (India) | `en-in` | Tier 2 (Regional) | 12,670 (6 + 12,664 base) | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-en-in) |
+| 28 | English (Singapore) | `en-sg` | Tier 2 (Regional) | 12,671 (7 + 12,664 base) | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-en-sg) |
+| 29 | English (New Zealand) | `en-nz` | Tier 2 (Regional) | 12,668 (4 + 12,664 base) | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-en-nz) |
+| 30 | English (Ireland) | `en-ie` | Tier 2 (Regional) | 12,670 (6 + 12,664 base) | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-en-ie) |
+| 31 | English (South Africa) | `en-za` | Tier 2 (Regional) | 12,671 (7 + 12,664 base) | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-en-za) |
 | 32 | Esperanto | `eo` | Tier 1 (Curated) | 50 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-eo) |
 | 33 | Estonian | `et` | Tier 1 (Curated) | 174 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-et) |
 | 34 | Faroese | `fo` | Tier 3 (Starter) | 5 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-fo) |
 | 35 | Filipino | `fil` | Tier 1 (Curated) | 165 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-fil) |
 | 36 | Finnish | `fi` | Tier 1 (Curated) | 317 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-fi) |
-| 37 | French (Canada) | `fr-ca` | Tier 2 (Regional) | 3.716 (8 + 3.708 base) | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-fr-ca) |
-| 38 | French (France) | `fr-fr` | Tier 1 (Curated) | 3.708 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-fr-fr) |
+| 37 | French (Canada) | `fr-ca` | Tier 2 (Regional) | 3,716 (8 + 3,708 base) | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-fr-ca) |
+| 38 | French (France) | `fr-fr` | Tier 1 (Curated) | 3,708 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-fr-fr) |
 | 39 | Frisian | `fy` | Tier 3 (Starter) | 5 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-fy) |
 | 40 | Fula | `ff` | Tier 3 (Starter) | 5 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-ff) |
 | 41 | Galician | `gl` | Tier 1 (Curated) | 74 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-gl) |
@@ -149,7 +164,7 @@ To avoid overclaiming and ensure reliability, dataset coverage is categorized in
 | 52 | Icelandic | `is` | Tier 1 (Curated) | 137 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-is) |
 | 53 | Indonesian | `id` | Tier 1 (Curated) | 582 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-id) |
 | 54 | Irish | `ga` | Tier 3 (Starter) | 5 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-ga) |
-| 55 | Italian | `it` | Tier 1 (Curated) | 1.749 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-it) |
+| 55 | Italian | `it` | Tier 1 (Curated) | 1,749 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-it) |
 | 56 | Japanese | `ja` | Tier 1 (Curated) | 420 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-ja) |
 | 57 | Japanese (Kansai) | `ja-kansai` | Tier 2 (Regional) | 425 (5 + 420 base) | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-ja-kansai) |
 | 58 | Javanese | `jv` | Tier 3 (Starter) | 21 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-jv) |
@@ -157,7 +172,7 @@ To avoid overclaiming and ensure reliability, dataset coverage is categorized in
 | 60 | Kazakh | `kk` | Tier 3 (Starter) | 5 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-kk) |
 | 61 | Khmer | `km` | Tier 1 (Curated) | 15 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-km) |
 | 62 | Kinyarwanda | `rw` | Tier 3 (Starter) | 4 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-rw) |
-| 63 | Korean | `ko` | Tier 1 (Curated) | 3.071 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-ko) |
+| 63 | Korean | `ko` | Tier 1 (Curated) | 3,071 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-ko) |
 | 64 | Kurdish (Kurmanji) | `ku` | Tier 3 (Starter) | 5 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-ku) |
 | 65 | Kurdish (Sorani) | `ckb` | Tier 3 (Starter) | 5 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-ckb) |
 | 66 | Kyrgyz | `ky` | Tier 3 (Starter) | 4 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-ky) |
@@ -177,25 +192,25 @@ To avoid overclaiming and ensure reliability, dataset coverage is categorized in
 | 80 | Odia | `or` | Tier 3 (Starter) | 5 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-or) |
 | 81 | Pashto | `ps` | Tier 3 (Starter) | 5 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-ps) |
 | 82 | Persian | `fa` | Tier 1 (Curated) | 619 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-fa) |
-| 83 | Polish | `pl` | Tier 1 (Curated) | 8.971 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-pl) |
+| 83 | Polish | `pl` | Tier 1 (Curated) | 8,971 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-pl) |
 | 84 | Portuguese (Brazil) | `pt-br` | Tier 2 (Regional) | 583 (8 + 575 base) | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-pt-br) |
 | 85 | Portuguese (Portugal) | `pt-pt` | Tier 1 (Curated) | 575 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-pt-pt) |
 | 86 | Punjabi | `pa` | Tier 1 (Curated) | 16 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-pa) |
 | 87 | Romanian | `ro` | Tier 1 (Curated) | 290 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-ro) |
-| 88 | Russian | `ru` | Tier 1 (Curated) | 4.948 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-ru) |
+| 88 | Russian | `ru` | Tier 1 (Curated) | 4,948 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-ru) |
 | 89 | Sardinian | `sc` | Tier 3 (Starter) | 5 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-sc) |
 | 90 | Serbian | `sr` | Tier 1 (Curated) | 459 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-sr) |
 | 91 | Shona | `sn` | Tier 3 (Starter) | 5 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-sn) |
 | 92 | Silesian | `szl` | Tier 3 (Starter) | 5 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-szl) |
-| 93 | Simplified Chinese (China) | `zh-cn` | Tier 1 (Curated) | 1.554 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-zh-cn) |
+| 93 | Simplified Chinese (China) | `zh-cn` | Tier 1 (Curated) | 1,554 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-zh-cn) |
 | 94 | Sinhala | `si` | Tier 3 (Starter) | 5 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-si) |
 | 95 | Slovak | `sk` | Tier 1 (Curated) | 586 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-sk) |
 | 96 | Slovenian | `sl` | Tier 1 (Curated) | 167 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-sl) |
 | 97 | Somali | `so` | Tier 3 (Starter) | 5 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-so) |
-| 98 | Spanish | `es` | Tier 1 (Curated) | 1.651 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-es) |
-| 99 | Spanish (Spain) | `es-es` | Tier 2 (Regional) | 1.658 (7 + 1.651 base) | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-es-es) |
-| 100 | Spanish (Latin America) | `es-419` | Tier 2 (Regional) | 1.658 (7 + 1.651 base) | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-es-419) |
-| 101 | Spanish (Mexico) | `es-mx` | Tier 2 (Regional) | 1.660 (9 + 1.651 base) | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-es-mx) |
+| 98 | Spanish | `es` | Tier 1 (Curated) | 1,651 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-es) |
+| 99 | Spanish (Spain) | `es-es` | Tier 2 (Regional) | 1,658 (7 + 1,651 base) | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-es-es) |
+| 100 | Spanish (Latin America) | `es-419` | Tier 2 (Regional) | 1,658 (7 + 1,651 base) | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-es-419) |
+| 101 | Spanish (Mexico) | `es-mx` | Tier 2 (Regional) | 1,660 (9 + 1,651 base) | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-es-mx) |
 | 102 | Swahili | `sw` | Tier 1 (Curated) | 21 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-sw) |
 | 103 | Swedish | `sv` | Tier 1 (Curated) | 245 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-sv) |
 | 104 | Syriac | `syr` | Tier 3 (Starter) | 4 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-syr) |
@@ -205,9 +220,9 @@ To avoid overclaiming and ensure reliability, dataset coverage is categorized in
 | 108 | Tatar | `tt` | Tier 3 (Starter) | 5 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-tt) |
 | 109 | Telugu | `te` | Tier 1 (Curated) | 317 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-te) |
 | 110 | Tetun | `tet` | Tier 1 (Curated) | 11 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-tet) |
-| 111 | Thai | `th` | Tier 1 (Curated) | 1.715 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-th) |
-| 112 | Traditional Chinese (Hong Kong) | `zh-hk` | Tier 2 (Regional) | 1.563 (9 + 1.554 base) | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-zh-hk) |
-| 113 | Traditional Chinese (Taiwan) | `zh-tw` | Tier 2 (Regional) | 1.563 (9 + 1.554 base) | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-zh-tw) |
+| 111 | Thai | `th` | Tier 1 (Curated) | 1,715 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-th) |
+| 112 | Traditional Chinese (Hong Kong) | `zh-hk` | Tier 2 (Regional) | 1,563 (9 + 1,554 base) | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-zh-hk) |
+| 113 | Traditional Chinese (Taiwan) | `zh-tw` | Tier 2 (Regional) | 1,563 (9 + 1,554 base) | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-zh-tw) |
 | 114 | Turkish | `tr` | Tier 1 (Curated) | 370 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-tr) |
 | 115 | Ukrainian | `uk` | Tier 1 (Curated) | 205 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-uk) |
 | 116 | Urdu | `ur` | Tier 1 (Curated) | 19 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-ur) |
@@ -228,12 +243,12 @@ To avoid overclaiming and ensure reliability, dataset coverage is categorized in
 </details>
 
 > Words = effective entries per locale. Regional rows show `own (+ base inherited)`,
-> e.g. `en-au` ships 6 Australian terms on top of the 12,665-word `en-us` base.
+> e.g. `en-au` ships 6 Australian terms on top of the 12,664-word `en-us` base.
 > Regenerate this table with `scripts/lang_table.py` after dataset changes.
 
 ## How it works
 
-Single source of truth: `packages/core/words.json` (v4 schema) + `words-lite.json`
+Single source of truth: `packages/core/words.json` (v5 schema) + `words-lite.json`
 (id+en-us). Every language implements the same contract in
 [`packages/core/NORMALIZER.md`](packages/core/NORMALIZER.md): trie matching with
 word boundaries (upstream `safe_text` semantics) plus separator-skipping, so
@@ -258,20 +273,32 @@ const u = await checkForUpdates('https://example.com/words.json');
 if (u.updateAvailable) loadDataset(u.remoteDb);
 ```
 
-Available in all five languages (`fetchDataset` / `checkForUpdates` / `loadDataset`).
+Every language has these three functions (`fetch_dataset` and so on in Python).
 
 ## Contributing
 
-PRs welcome — especially native-speaker reviews. Please read
+Pull requests are welcome, especially native-speaker reviews. Please read
 [`docs/CONTRIBUTING-langs.md`](docs/CONTRIBUTING-langs.md) before adding words,
 and keep [`NOTICE.md`](NOTICE.md) attribution intact (MIT requirement).
 
-## Honest limitations
+## Tests
+
+```bash
+(cd packages/js && npm test)
+(cd packages/dart && dart test)
+(cd packages/python && PYTHONPATH=src python3 -m pytest)
+(cd packages/go && go test ./...)
+swift test
+```
+
+## Limitations
 
 - **Tier 3 languages** have starter vocabularies and need native-speaker contributions.
 - Cultural and regional claims carry a per-entry `source` **and** `confidence`;
   unverified entries are marked "verify locally". Filter by `minConfidence`
   to tune strictness instead of trusting booleans blindly.
+- `found[].index` is the first literal occurrence of the word, and `-1` for leet or separator matches.
+- `censor()` exists in the JavaScript package only.
 - Keycap / ZWJ emoji sequences are not fully supported yet.
 - Rule-based profanity filters should be complemented by contextual review for critical moderation workflows.
 
