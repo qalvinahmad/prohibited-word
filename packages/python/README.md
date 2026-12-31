@@ -21,4 +21,4 @@ validate("transfer directly to this account", detectors=["scam"])  # donation fr
 ```
 
 See the [full README](https://github.com/qalvinahmad/prohibited-word#readme)
-and [live demo](https://qalvinahmad.github.io/prohibited-word/).
+and [live demo](https://prohibited-word.vercel.app/).

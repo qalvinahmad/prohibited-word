@@ -564,6 +564,8 @@
       copyText(location.origin + location.pathname + '#words-' + sel.value, el('copy-word-link'), 'Copied!');
     });
     renderWords();
+    // A link to one language opens at its word list, below the sticky header.
+    if (m) window.scrollTo(0, el('words').getBoundingClientRect().top + window.scrollY - 80);
   }
 
   document.addEventListener('DOMContentLoaded', function () {

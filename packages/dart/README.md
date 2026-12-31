@@ -32,4 +32,4 @@ TextFormField(validator: validator);
 ```
 
 See the [full README](https://github.com/qalvinahmad/prohibited-word#readme)
-and [live demo](https://qalvinahmad.github.io/prohibited-word/).
+and [live demo](https://prohibited-word.vercel.app/).

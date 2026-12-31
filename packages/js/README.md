@@ -33,5 +33,5 @@ validate('i want to kill myself', { detectors: ['sensitive'] }); // -> needsHelp
 Pass a `locale` when you know it; without one, all 130 word lists apply at once.
 
 See the [full README](https://github.com/qalvinahmad/prohibited-word#readme)
-and [live demo](https://qalvinahmad.github.io/prohibited-word/).
+and [live demo](https://prohibited-word.vercel.app/).
 Dataset attribution: [NOTICE](https://github.com/qalvinahmad/prohibited-word/blob/main/NOTICE.md).

@@ -1,14 +1,14 @@
 """Regenerate the README language table (with Words + Detail columns) from words.json.
 
 Usage: python3 scripts/lang_table.py  (prints markdown rows to stdout)
-Detail links point at the Pages word-list browser: #words-<code>.
+Detail links point at the word-list browser: #words-<code>.
 """
 import json
 from pathlib import Path
 
 MONO = Path(__file__).resolve().parents[1]
 TIER = {"curated": "Tier 1 (Curated)", "regional": "Tier 2 (Regional)", "starter": "Tier 3 (Starter)"}
-SITE = "https://qalvinahmad.github.io/prohibited-word"
+SITE = "https://prohibited-word.vercel.app"
 
 
 def fmt(n: int) -> str:
