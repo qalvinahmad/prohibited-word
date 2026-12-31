@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/images/logo.png" width="96" alt="Prohibited Word icon" /></p>
+
 # prohibited-word
 
 [![Go Reference](https://pkg.go.dev/badge/github.com/qalvinahmad/prohibited-word/packages/go.svg)](https://pkg.go.dev/github.com/qalvinahmad/prohibited-word/packages/go)
@@ -274,6 +276,14 @@ if (u.updateAvailable) loadDataset(u.remoteDb);
 ```
 
 Every language has these three functions (`fetch_dataset` and so on in Python).
+
+## Tech stack
+
+JavaScript · TypeScript · Dart · Python · Go · Swift
+
+## Documentation
+
+- [Changelog](CHANGELOG.md): what changed and when
 
 ## Contributing
 
