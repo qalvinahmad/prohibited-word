@@ -8,7 +8,7 @@ from pathlib import Path
 
 MONO = Path(__file__).resolve().parents[1]
 TIER = {"curated": "Tier 1 (Curated)", "regional": "Tier 2 (Regional)", "starter": "Tier 3 (Starter)"}
-SITE = "https://prohibited-word.vercel.app"
+SITE = "https://qalvinahmad.github.io/prohibited-word"
 
 
 def fmt(n: int) -> str:
