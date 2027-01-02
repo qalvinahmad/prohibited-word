@@ -138,11 +138,66 @@ def _is_emoji(c: str) -> bool:
     return unicodedata.category(c) == "So"
 
 
+# Huruf Kiril yang bentuknya sama dengan Latin; hanya dipakai pada token yang mencampur keduanya ('кontol').
+_LOOKALIKE = {"а": "a", "в": "b", "е": "e", "ѕ": "s", "і": "i", "ј": "j", "к": "k", "м": "m",
+              "н": "h", "о": "o", "р": "p", "с": "c", "т": "t", "у": "y", "х": "x"}
+
+
+def _letter_like(c: str) -> bool:
+    return c.isalnum() or c in "@($+#"
+
+
+def _fold_leet(s: str) -> str:
+    """Leet + huruf mirip, per token (panjang tetap). Token berangka tanpa huruf ('741') dibiarkan;
+    '!' penutup ('babi!') dan '(' pembuka ('(anjing)') bukan huruf. Lihat NORMALIZER.md."""
+    out = list(s)
+    tokens = [m.span() for m in re.finditer(r"\S+", s)]
+    word = [any(c == "@" or c.isalpha() for c in s[a:b]) for a, b in tokens]
+    live = [w or not any("0" <= c <= "9" for c in s[a:b]) for w, (a, b) in zip(word, tokens)]
+    # Deret token satu huruf ('4 n j 1 n g') dinilai bersama.
+    i = 0
+    while i < len(tokens):
+        j = i
+        while j < len(tokens) and tokens[j][1] - tokens[j][0] == 1:
+            j += 1
+        if any(word[i:j]):
+            live[i:j] = [True] * (j - i)
+        i = max(j, i + 1)
+    for (a, b), on in zip(tokens, live):
+        if not on:
+            continue
+        latin = any("a" <= c <= "z" for c in s[a:b])
+        for k in range(a, b):
+            c = s[k]
+            if latin and c in _LOOKALIKE:
+                out[k] = _LOOKALIKE[c]
+            if c not in _LEET:
+                continue
+            if c == "(" and k == a:
+                continue
+            if "0" <= c <= "9":
+                # Angka utuh 2+ digit di dalam token ('kode-741') tetap angka.
+                x, y = k, k + 1
+                while x > a and "0" <= s[x - 1] <= "9":
+                    x -= 1
+                while y < b and "0" <= s[y] <= "9":
+                    y += 1
+                if y - x > 1 and not (x > a and _letter_like(s[x - 1])) and not (y < b and _letter_like(s[y])):
+                    continue
+            if c == "!":
+                nxt = k + 1
+                while nxt < b and s[nxt] == "!":
+                    nxt += 1
+                if nxt >= b or not _letter_like(s[nxt]):
+                    continue
+            out[k] = _LEET[c]
+    return "".join(out)
+
+
 def normalize(text: str | None) -> str:
     s = str(text or "").lower()
     s = "".join(c for c in unicodedata.normalize("NFKD", s) if not 0x300 <= ord(c) <= 0x36F)
-    s = "".join(_LEET.get(c, c) for c in s)
-    s = "".join(f" {c} " if _is_emoji(c) else c for c in s)
+    s = "".join(f" {c} " if _is_emoji(c) else c for c in _fold_leet(s))
     return re.sub(r"\s+", " ", s).strip()
 
 
@@ -188,28 +243,68 @@ def _build_trie(patterns: list[tuple[str, int]]):
     return root
 
 
-def _scan(root, runes: list[str], alnum: list[bool], free: list[bool], hits: list):
+def _scan(root, runes: list[str], alnum: list[bool], free: list[bool],
+          lens: list[int], hits: list):
+    """Aturan penelusuran ada di NORMALIZER.md ("Matching")."""
     n = len(runes)
+    # Huruf ke-2 dan seterusnya dari deret 3+ huruf yang sama ('anjiiing') boleh dilewati.
+    repeat = [False] * n
+    i = 0
+    while i < n:
+        j = i + 1
+        while j < n and runes[j] == runes[i]:
+            j += 1
+        if j - i >= 3 and alnum[i]:
+            for k in range(i + 1, j):
+                repeat[k] = True
+        i = j
     for i in range(n):
         start_ok = i == 0 or not alnum[i - 1]
-        node = root
-        for j in range(i, min(n, i + root["max"] + 10)):
+        if alnum[i] and not start_ok:
+            continue  # pola bebas-boundary tidak pernah diawali huruf/angka
+        nodes = [root]
+        masked: list = []  # node yang dicapai dengan menebak huruf di balik '*'
+        masks = skipped = 0
+        j = i
+
+        def emit(nds, min_len):
+            bounded = start_ok and (j + 1 >= n or not alnum[j + 1])
+            for nd in nds:
+                for idx in nd["out"]:
+                    if lens[idx] < min_len or not (bounded or (free[idx] and not alnum[j])):
+                        continue
+                    hits.append((idx, i, j + 1))
+
+        def step(nds):
+            out = {}
+            for nd in nds:
+                child = nd["next"].get(runes[j])
+                if child is not None:
+                    out[id(child)] = child
+                if repeat[j] and j > i:
+                    out[id(nd)] = nd
+            return list(out.values())
+
+        while j < n and j < i + root["max"] + 10 + skipped:
+            c = runes[j]
             if alnum[j]:
-                node = node["next"].get(runes[j])
-                if node is None:
+                nodes, masked = step(nodes), step(masked)
+                if not nodes and not masked:
                     break
-                if node["out"] and start_ok and (j + 1 >= n or not alnum[j + 1]):
-                    for idx in node["out"]:
-                        hits.append((idx, i, j + 1))
+                skipped += repeat[j]
+                emit(nodes, 0)
+                emit(masked, 4)
             else:
-                child = node["next"].get(runes[j])
-                if child is None:
-                    continue
-                node = child
-                if node["out"]:
-                    for idx in node["out"]:
-                        if free[idx] or (start_ok and (j + 1 >= n or not alnum[j + 1])):
-                            hits.append((idx, i, j + 1))
+                guess = []
+                if (c == "*" and masks < 2 and i < j < n - 1 and (alnum[j - 1] or runes[j - 1] == "*")
+                        and (alnum[j + 1] or runes[j + 1] == "*")):
+                    masks += 1
+                    guess = [ch for nd in nodes + masked for k, ch in nd["next"].items() if k.isalnum()]
+                moved = [nd["next"][c] for nd in nodes if c in nd["next"]]
+                nodes = [nd["next"].get(c, nd) for nd in nodes]
+                masked = [nd["next"].get(c, nd) for nd in masked] + guess
+                emit(moved, 0)
+            j += 1
 
 
 _CACHE: dict = {}
@@ -314,7 +409,7 @@ def _engine(langs, region, categories, min_sev, min_conf, detectors, types, cust
         push(w, "custom", 2, "custom", None, 1.0, "profanity", "profanity", "block")
 
     patterns = [(entry_pattern(w), i) for i, (w, _, _, _, _, _, _, _) in enumerate(entries)]
-    eng = (entries, free, _build_trie(patterns))
+    eng = (entries, free, _build_trie(patterns), [len(p) for p, _ in patterns])
     if len(_CACHE) > 32:
         _CACHE.pop(next(iter(_CACHE)))
     _CACHE[key] = eng
@@ -343,13 +438,12 @@ def validate(text, categories=None, lang=None, locale=None, region=None,
     region = region or loc.get("region") or ""
     white = {str(w).lower() for w in (whitelist or [])}
     custom = [str(w).lower() for w in (custom_words or [])]
-    entries, free, trie = _engine(langs, region, categories, min_severity, min_confidence,
+    entries, free, trie, lens = _engine(langs, region, categories, min_severity, min_confidence,
                                   detectors, types, custom, white)
-    norm = normalize(original)
-    runes = list(norm)
+    runes = list(normalize(original))
     alnum = [c.isalnum() for c in runes]
     hits: list = []
-    _scan(trie, runes, alnum, free, hits)
+    _scan(trie, runes, alnum, free, lens, hits)
     hits.sort(key=lambda h: (h[1], -h[2], h[0]))
     kept = []
     for h in hits:

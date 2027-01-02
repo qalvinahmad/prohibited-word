@@ -10,7 +10,8 @@ Edit `scripts/v3_data.py` + `scripts/v4_data.py`, atau kirim PR dengan:
 1. Daftar kata + kategori (`profanity` default; `sexual/sara/violence/kasar`
    untuk yang jelas) + severity (default 2, slur berat 3) + opsional `conf`.
 2. `source`: dari mana daftar berasal (kamus, penutur asli, URL).
-3. Jalankan `python3 scripts/import_safe_text.py` + `python3 scripts/sync.py`,
+3. Jalankan `python3 scripts/import_safe_text.py` + `python3 scripts/sync.py`
+   + `python3 scripts/curate_id.py` (kurasi Indonesia dan Jawa),
    pastikan 5 tes paket tetap hijau.
 
 ## Bahasa baru

@@ -6,11 +6,13 @@
 package prohibitedword
 
 import (
+	"cmp"
 	"embed"
 	"encoding/json"
 	"io"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -145,7 +147,98 @@ var latinMark = runes.Predicate(func(r rune) bool {
 func isEmoji(r rune) bool { return unicode.Is(unicode.So, r) }
 func isAlnum(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) }
 
-// Normalize lowercases, folds Latin marks, applies leet, and pads emoji with spaces.
+// Cyrillic letters that look like Latin ones; only applied to tokens that mix both scripts ("кontol").
+var lookalike = map[rune]rune{
+	'а': 'a', 'в': 'b', 'е': 'e', 'ѕ': 's', 'і': 'i', 'ј': 'j', 'к': 'k', 'м': 'm',
+	'н': 'h', 'о': 'o', 'р': 'p', 'с': 'c', 'т': 't', 'у': 'y', 'х': 'x',
+}
+
+func isDigit(r rune) bool    { return r >= '0' && r <= '9' }
+func letterLike(r rune) bool { return isAlnum(r) || strings.ContainsRune("@($+#", r) }
+
+// foldLeet maps leet and lookalikes per token, in place. Number tokens without letters ("741") stay as they are;
+// a closing '!' ("babi!") and an opening '(' ("(anjing)") are not letters. See NORMALIZER.md.
+func foldLeet(rs []rune) []rune {
+	type token struct {
+		s, e       int
+		word, live bool
+	}
+	out := append([]rune(nil), rs...)
+	var tokens []token
+	for i := 0; i < len(rs); i++ {
+		if unicode.IsSpace(rs[i]) {
+			continue
+		}
+		t, digit := token{s: i}, false
+		for ; i < len(rs) && !unicode.IsSpace(rs[i]); i++ {
+			t.word = t.word || rs[i] == '@' || unicode.IsLetter(rs[i])
+			digit = digit || isDigit(rs[i])
+		}
+		t.e, t.live = i, t.word || !digit
+		tokens = append(tokens, t)
+	}
+	// Runs of one-letter tokens ("4 n j 1 n g") are judged together.
+	for i := 0; i < len(tokens); i++ {
+		j, any := i, false
+		for ; j < len(tokens) && tokens[j].e-tokens[j].s == 1; j++ {
+			any = any || tokens[j].word
+		}
+		for k := i; k < j; k++ {
+			tokens[k].live = tokens[k].live || any
+		}
+		if j > i {
+			i = j - 1
+		}
+	}
+	for _, t := range tokens {
+		if !t.live {
+			continue
+		}
+		latin := false
+		for _, r := range rs[t.s:t.e] {
+			latin = latin || (r >= 'a' && r <= 'z')
+		}
+		for k := t.s; k < t.e; k++ {
+			c := rs[k]
+			if v, ok := lookalike[c]; ok && latin {
+				out[k] = v
+			}
+			v, ok := leet[c]
+			if !ok {
+				continue
+			}
+			if c == '(' && k == t.s {
+				continue
+			}
+			if isDigit(c) {
+				// A whole number of 2+ digits inside a token ("kode-741") stays a number.
+				a, b := k, k+1
+				for a > t.s && isDigit(rs[a-1]) {
+					a--
+				}
+				for b < t.e && isDigit(rs[b]) {
+					b++
+				}
+				if b-a > 1 && !(a > t.s && letterLike(rs[a-1])) && !(b < t.e && letterLike(rs[b])) {
+					continue
+				}
+			}
+			if c == '!' {
+				next := k + 1
+				for next < t.e && rs[next] == '!' {
+					next++
+				}
+				if next >= t.e || !letterLike(rs[next]) {
+					continue
+				}
+			}
+			out[k] = v
+		}
+	}
+	return out
+}
+
+// Normalize lowercases, folds Latin marks, applies leet and lookalikes, and pads emoji with spaces.
 func Normalize(s string) string {
 	s = strings.ToLower(s)
 	if out, _, err := transform.String(transform.Chain(norm.NFKD, runes.Remove(latinMark), norm.NFC), s); err == nil {
@@ -153,10 +246,7 @@ func Normalize(s string) string {
 	}
 	var b strings.Builder
 	b.Grow(len(s))
-	for _, r := range s {
-		if v, ok := leet[r]; ok {
-			r = v
-		}
+	for _, r := range foldLeet([]rune(s)) {
 		if isEmoji(r) {
 			b.WriteRune(' ')
 			b.WriteRune(r)
@@ -455,6 +545,7 @@ func confOfMaturity(m string) float64 {
 type engine struct {
 	entries []entry
 	free    []bool
+	lens    []int // pattern length in runes
 	root    *tnode
 	maxLen  int
 }
@@ -667,8 +758,10 @@ func getEngine(o Options, langs []string, region string, minSev int, minConf flo
 	}
 	root := &tnode{next: map[rune]*tnode{}}
 	maxLen := 0
+	lens := make([]int, 0, len(entries))
 	for i, e := range entries {
 		p := []rune(EntryPattern(e.word))
+		lens = append(lens, len(p))
 		if len(p) > maxLen {
 			maxLen = len(p)
 		}
@@ -683,7 +776,7 @@ func getEngine(o Options, langs []string, region string, minSev int, minConf flo
 		}
 		node.out = append(node.out, i)
 	}
-	e := &engine{entries: entries, free: free, root: root, maxLen: maxLen}
+	e := &engine{entries: entries, free: free, lens: lens, root: root, maxLen: maxLen}
 	cacheMu.Lock()
 	if len(cache) > 32 {
 		for k := range cache {
@@ -698,6 +791,105 @@ func getEngine(o Options, langs []string, region string, minSev int, minConf flo
 
 type hit struct {
 	idx, start, end int
+}
+
+// scan walks the trie from every position. Rules: NORMALIZER.md ("Matching").
+func scan(e *engine, norm []rune) []hit {
+	n := len(norm)
+	alnum := make([]bool, n)
+	for i, r := range norm {
+		alnum[i] = isAlnum(r)
+	}
+	// Letters 2.. of a run of 3+ equal letters ("anjiiing") may be skipped.
+	repeat := make([]bool, n)
+	for i := 0; i < n; {
+		j := i + 1
+		for j < n && norm[j] == norm[i] {
+			j++
+		}
+		if j-i >= 3 && alnum[i] {
+			for k := i + 1; k < j; k++ {
+				repeat[k] = true
+			}
+		}
+		i = j
+	}
+	var hits []hit
+	for i := 0; i < n; i++ {
+		startOK := i == 0 || !alnum[i-1]
+		if alnum[i] && !startOK {
+			continue // boundary-free patterns never start with a letter or digit
+		}
+		nodes := []*tnode{e.root}
+		var masked []*tnode // reached by guessing the letter behind '*'
+		masks, skipped := 0, 0
+		emit := func(list []*tnode, minLen, j int) {
+			bounded := startOK && (j+1 >= n || !alnum[j+1])
+			for _, nd := range list {
+				for _, idx := range nd.out {
+					if e.lens[idx] < minLen || !(bounded || (e.free[idx] && !alnum[j])) {
+						continue
+					}
+					hits = append(hits, hit{idx, i, j + 1})
+				}
+			}
+		}
+		for j := i; j < n && j < i+e.maxLen+10+skipped; j++ {
+			c := norm[j]
+			if alnum[j] {
+				step := func(list []*tnode) []*tnode {
+					var out []*tnode
+					for _, nd := range list {
+						if child, ok := nd.next[c]; ok && !slices.Contains(out, child) {
+							out = append(out, child)
+						}
+						if repeat[j] && j > i && !slices.Contains(out, nd) {
+							out = append(out, nd)
+						}
+					}
+					return out
+				}
+				nodes, masked = step(nodes), step(masked)
+				if len(nodes) == 0 && len(masked) == 0 {
+					break
+				}
+				if repeat[j] {
+					skipped++
+				}
+				emit(nodes, 0, j)
+				emit(masked, 4, j)
+				continue
+			}
+			var guess []*tnode
+			if c == '*' && masks < 2 && j > i && j+1 < n && (alnum[j-1] || norm[j-1] == '*') && (alnum[j+1] || norm[j+1] == '*') {
+				masks++
+				for _, list := range [][]*tnode{nodes, masked} {
+					for _, nd := range list {
+						for ch, child := range nd.next {
+							if isAlnum(ch) {
+								guess = append(guess, child)
+							}
+						}
+					}
+				}
+			}
+			var moved []*tnode
+			for k, nd := range nodes {
+				if child, ok := nd.next[c]; ok {
+					moved = append(moved, child)
+					nodes[k] = child
+				}
+			}
+			for k, nd := range masked {
+				if child, ok := nd.next[c]; ok {
+					masked[k] = child
+				}
+			}
+			masked = append(masked, guess...)
+			emit(moved, 0, j)
+		}
+	}
+	return hits
 }
 
 // Validate checks text and returns detail.
@@ -738,52 +930,11 @@ func Validate(text string, o Options) Result {
 		white[strings.ToLower(w)] = true
 	}
 	e := getEngine(o, langs, region, minSev, o.MinConfidence, detectors, o.Types, custom, white)
-	norm := []rune(Normalize(text))
-	n := len(norm)
-	alnum := make([]bool, n)
-	for i, r := range norm {
-		alnum[i] = isAlnum(r)
-	}
-	var hits []hit
-	for i := 0; i < n; i++ {
-		startOK := i == 0 || !alnum[i-1]
-		node := e.root
-		for j := i; j < n && j < i+e.maxLen+10; j++ {
-			if alnum[j] {
-				m, ok := node.next[norm[j]]
-				if !ok {
-					break
-				}
-				node = m
-				if len(node.out) > 0 && startOK && (j+1 >= n || !alnum[j+1]) {
-					for _, idx := range node.out {
-						hits = append(hits, hit{idx, i, j + 1})
-					}
-				}
-			} else {
-				m, ok := node.next[norm[j]]
-				if !ok {
-					continue
-				}
-				node = m
-				if len(node.out) > 0 {
-					for _, idx := range node.out {
-						if e.free[idx] || (startOK && (j+1 >= n || !alnum[j+1])) {
-							hits = append(hits, hit{idx, i, j + 1})
-						}
-					}
-				}
-			}
-		}
-	}
+	hits := scan(e, []rune(Normalize(text)))
 	// Sort by start asc, span desc; drop contained spans.
-	for i := 0; i < len(hits); i++ {
-		for j := i + 1; j < len(hits); j++ {
-			if hits[i].start > hits[j].start || (hits[i].start == hits[j].start && hits[i].end < hits[j].end) {
-				hits[i], hits[j] = hits[j], hits[i]
-			}
-		}
-	}
+	slices.SortFunc(hits, func(a, b hit) int {
+		return cmp.Or(cmp.Compare(a.start, b.start), cmp.Compare(b.end, a.end), cmp.Compare(a.idx, b.idx))
+	})
 	var final []hit
 	for _, h := range hits {
 		if len(final) > 0 && final[len(final)-1].end >= h.end {

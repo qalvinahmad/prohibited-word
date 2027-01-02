@@ -2,6 +2,13 @@
 
 Notable changes to Prohibited Word, newest first. Current version: 0.1.0.
 
+## 2027-01-02
+
+- Catches more evasions: stretched letters (`anjiiing`), masked letters (`k*ntol`), Cyrillic lookalikes (`кontol`), and words next to `!` or `(` (`babi!`, `(anjing`)
+- Plain numbers are no longer read as letters, so `741` and `bab 1` are clean
+- Indonesian: removed everyday words such as "terima kasih", "tombol" and "ruang"; added common chat abbreviations
+- All packages now share one set of evasion test cases
+
 ## 2026-12-31
 
 - Website moved to GitHub Pages, and language links open at their list
