@@ -1,4 +1,4 @@
-# Normalizer spec v3 (Wajib sama di semua bahasa)
+# Normalizer spec v6 (Wajib sama di semua bahasa)
 
 Semantik inti mengikuti upstream `safe_text` (trie + word-boundary),
 ditambah separator-skip, lapisan locale/region/emoji, dan severity.
@@ -10,6 +10,17 @@ ditambah separator-skip, lapisan locale/region/emoji, dan severity.
    Arab/CJK/Thai/dll). Dart (tanpa NFKD std): fold aksen Latin umum.
 3. `leet` (persis upstream): `@,4→a` `8→b` `(→c` `3→e` `1,!→i` `0→o`
    `$,5→s` `7,+→t` `v→u` `#→h`. TIDAK ada `l→i` (demi presisi).
+   Dinilai per token (dipisah spasi), panjang teks tidak berubah:
+   - Token berisi angka tanpa satu pun huruf atau `@` dibiarkan: `741` bukan
+     `tai`, `bab 1` bukan `babi`. Deret token satu karakter dinilai bersama,
+     jadi `4 n j 1 n g` tetap terbaca.
+   - Angka utuh 2+ digit di dalam token yang dibatasi tanda baca juga dibiarkan:
+     `kode-741` tetap `kode-741`, sedangkan `4.n.j.1.n.g` tetap terbaca.
+   - `!` di akhir token adalah tanda baca: `babi!!` → `babi!!`, `sh!t` → `shit`.
+   - `(` di awal token adalah kurung: `(anjing` → `(anjing`, `fu(k` → `fuck`.
+   - Huruf mirip (Kiril): `а в е ѕ і ј к м н о р с т у х` →
+     `a b e s i j k m h o p c t y x`, HANYA di token yang juga memuat `a-z`
+     (`кontol` → `kontol`; `привет` tidak berubah).
 4. `emoji-wrap`: karakter emoji diapit spasi agar jadi token sendiri.
    Deteksi: Extended_Pictographic (JS/Go-unicode/Dart-range/Swift),
    Python: kategori `So`. Keycap/ZWJ-sequence TIDAK didukung penuh.
@@ -31,7 +42,15 @@ ditambah separator-skip, lapisan locale/region/emoji, dan severity.
   Pola murni-emoji bebas boundary (tidak ada risiko Scunthorpe).
 - Contoh: `kamu anjing` ✔, `4nj1ng` ✔, `a.n.j.i.n.g` ✔,
   `anak haram` ✔, `halo apa kabar` ✘, `banget` ✘, `kamuAnjing` ✘.
+- Huruf yang diulang 3+ kali boleh dihitung satu kali atau lebih:
+  `anjiiing` ✔, `babiii` ✔. Deret 2 huruf tidak disentuh (`bangeet`).
+- `*` di antara huruf (atau `*` lain) boleh mewakili SATU huruf apa saja,
+  maksimal dua kali per kata, dan hanya untuk pola minimal 4 karakter:
+  `k*ntol` ✔, `k**tol` ✔, `b*i` ✘, `2*3=6` ✘.
+- Hit diurutkan: awal naik, panjang turun, lalu urutan entri.
 - Match yang sepenuhnya di dalam span lebih panjang dibuang.
+
+Contoh wajib ada di `evasion-cases.json`; tes kelima paket membacanya.
 
 ## Locale / region / emoji / severity
 

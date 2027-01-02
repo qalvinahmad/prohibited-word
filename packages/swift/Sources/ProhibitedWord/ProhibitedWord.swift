@@ -27,19 +27,71 @@ private func isEmojiScalar(_ s: Unicode.Scalar) -> Bool {
 
 private func isEmojiChar(_ c: Character) -> Bool { c.unicodeScalars.contains(where: isEmojiScalar) }
 
+// Huruf Kiril yang bentuknya sama dengan Latin; hanya dipakai pada token yang mencampur keduanya ("кontol").
+private let lookalike: [Character: Character] = ["а": "a", "в": "b", "е": "e", "ѕ": "s", "і": "i", "ј": "j", "к": "k", "м": "m", "н": "h", "о": "o", "р": "p", "с": "c", "т": "t", "у": "y", "х": "x"]
+
+private func isDigit(_ c: Character) -> Bool { c >= "0" && c <= "9" }
+private func letterLike(_ c: Character) -> Bool { c.isLetter || c.isNumber || "@($+#".contains(c) }
+
+/// Leet + huruf mirip, per token (panjang tetap). Token berangka tanpa huruf ("741") dibiarkan;
+/// "!" penutup ("babi!") dan "(" pembuka ("(anjing)") bukan huruf. Lihat NORMALIZER.md.
+private func foldLeet(_ chars: [Character]) -> [Character] {
+  var out = chars
+  var tokens: [(s: Int, e: Int, word: Bool, live: Bool)] = []
+  var i = 0
+  while i < chars.count {
+    if chars[i].isWhitespace { i += 1; continue }
+    let start = i
+    while i < chars.count && !chars[i].isWhitespace { i += 1 }
+    let word = chars[start..<i].contains { $0 == "@" || $0.isLetter }
+    tokens.append((start, i, word, word || !chars[start..<i].contains(where: isDigit)))
+  }
+  // Deret token satu huruf ("4 n j 1 n g") dinilai bersama.
+  i = 0
+  while i < tokens.count {
+    var j = i
+    while j < tokens.count && tokens[j].e - tokens[j].s == 1 { j += 1 }
+    if tokens[i..<j].contains(where: { $0.word }) { for k in i..<j { tokens[k].live = true } }
+    i = max(j, i + 1)
+  }
+  for t in tokens where t.live {
+    let latin = chars[t.s..<t.e].contains { $0 >= "a" && $0 <= "z" }
+    for k in t.s..<t.e {
+      let c = chars[k]
+      if latin, let v = lookalike[c] { out[k] = v }
+      guard let v = leet[c] else { continue }
+      if c == "(" && k == t.s { continue }
+      if isDigit(c) {
+        // Angka utuh 2+ digit di dalam token ("kode-741") tetap angka.
+        var a = k, b = k + 1
+        while a > t.s && isDigit(chars[a - 1]) { a -= 1 }
+        while b < t.e && isDigit(chars[b]) { b += 1 }
+        if b - a > 1 && !(a > t.s && letterLike(chars[a - 1])) && !(b < t.e && letterLike(chars[b])) { continue }
+      }
+      if c == "!" {
+        var next = k + 1
+        while next < t.e && chars[next] == "!" { next += 1 }
+        if next >= t.e || !letterLike(chars[next]) { continue }
+      }
+      out[k] = v
+    }
+  }
+  return out
+}
+
 public func normalize(_ text: String?) -> String {
   var s = (text ?? "").lowercased().decomposedStringWithCompatibilityMapping
   s = String(s.unicodeScalars.filter { !($0.value >= 0x300 && $0.value <= 0x36F) })
   var out = ""
   out.reserveCapacity(s.count + 8)
-  for ch in s {
+  for ch in foldLeet(Array(s)) {
     if ch.unicodeScalars.count == 1, let sc = ch.unicodeScalars.first, isEmojiScalar(sc) {
       out += " \(ch) "
     } else {
-      out.append(leet[ch] ?? ch)
+      out.append(ch)
     }
   }
-  return out.split(separator: " ").joined(separator: " ")
+  return out.split(whereSeparator: \.isWhitespace).joined(separator: " ")
 }
 
 public func emojiKey(_ e: String) -> String {
@@ -208,9 +260,11 @@ private func confOfMaturity(_ m: String?) -> Double { maturityConf[m ?? ""] ?? 0
 
 private final class Engine: @unchecked Sendable {
   let entries: [Entry]; let free: [Bool]
+  /// Panjang tiap pola.
+  let lens: [Int]
   let root = Node(); var maxLen = 0
   init(entries: [Entry], free: [Bool], patterns: [String]) {
-    self.entries = entries; self.free = free
+    self.entries = entries; self.free = free; self.lens = patterns.map(\.count)
     for (i, p) in patterns.enumerated() {
       let a = Array(p); maxLen = max(maxLen, a.count)
       var node = root
@@ -336,6 +390,72 @@ private func getEngine(langs: [String], region: String, categories: [String]?, m
   return eng
 }
 
+/// Aturan penelusuran ada di NORMALIZER.md ("Matching").
+private func scan(_ eng: Engine, _ runes: [Character]) -> [Hit] {
+  let n = runes.count
+  let alnum = runes.map(isAlnum)
+  // Huruf ke-2 dan seterusnya dari deret 3+ huruf yang sama ("anjiiing") boleh dilewati.
+  var repeated = [Bool](repeating: false, count: n)
+  var r = 0
+  while r < n {
+    var e = r + 1
+    while e < n && runes[e] == runes[r] { e += 1 }
+    if e - r >= 3 && alnum[r] { for k in (r + 1)..<e { repeated[k] = true } }
+    r = e
+  }
+  var hits: [Hit] = []
+  for i in 0..<n {
+    let startOK = i == 0 || !alnum[i - 1]
+    if alnum[i] && !startOK { continue }  // pola bebas-boundary tidak pernah diawali huruf/angka
+    var nodes: [Node] = [eng.root]
+    var masked: [Node] = []  // node yang dicapai dengan menebak huruf di balik "*"
+    var masks = 0, skipped = 0
+    func emit(_ list: [Node], _ minLen: Int, _ j: Int) {
+      let bounded = startOK && (j + 1 >= n || !alnum[j + 1])
+      for node in list {
+        for idx in node.out {
+          if eng.lens[idx] < minLen || !(bounded || (eng.free[idx] && !alnum[j])) { continue }
+          hits.append(Hit(idx: idx, start: i, end: j + 1))
+        }
+      }
+    }
+    var j = i
+    while j < n && j < i + eng.maxLen + 10 + skipped {
+      let c = runes[j]
+      if alnum[j] {
+        func step(_ list: [Node]) -> [Node] {
+          var out: [Node] = []
+          for node in list {
+            if let child = node.next[c], !out.contains(where: { $0 === child }) { out.append(child) }
+            if repeated[j] && j > i && !out.contains(where: { $0 === node }) { out.append(node) }
+          }
+          return out
+        }
+        nodes = step(nodes)
+        masked = step(masked)
+        if nodes.isEmpty && masked.isEmpty { break }
+        if repeated[j] { skipped += 1 }
+        emit(nodes, 0, j)
+        emit(masked, 4, j)
+      } else {
+        var guess: [Node] = []
+        if c == "*" && masks < 2 && j > i && j + 1 < n && (alnum[j - 1] || runes[j - 1] == "*") && (alnum[j + 1] || runes[j + 1] == "*") {
+          masks += 1
+          for node in nodes + masked {
+            for (ch, child) in node.next where isAlnum(ch) { guess.append(child) }
+          }
+        }
+        let moved = nodes.compactMap { $0.next[c] }
+        nodes = nodes.map { $0.next[c] ?? $0 }
+        masked = masked.map { $0.next[c] ?? $0 } + guess
+        emit(moved, 0, j)
+      }
+      j += 1
+    }
+  }
+  return hits
+}
+
 public func validate(_ text: String?, categories: [String]? = nil, lang: [String]? = nil, locale: String? = nil, region: String? = nil, minSeverity: Int = 1, minConfidence: Double = 0, detectors: [String]? = nil, types: [String]? = nil, customWords: [String] = [], whitelist: [String] = []) -> ValidationResult {
   let original = text ?? ""
   if original.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return ValidationResult(isValid: true, needsReview: false, needsHelp: false, maxSeverity: 0, found: []) }
@@ -355,34 +475,7 @@ public func validate(_ text: String?, categories: [String]? = nil, lang: [String
   let reg = region ?? loc.region ?? ""
   let white = Set(whitelist.map { $0.lowercased() })
   let eng = getEngine(langs: langs, region: reg, categories: categories, minSeverity: minSeverity, minConfidence: minConfidence, detectors: dets, types: types, customWords: customWords.map { $0.lowercased() }, whitelist: white)
-  let runes = Array(normalize(original))
-  let alnum = runes.map(isAlnum)
-  var hits: [Hit] = []
-  for i in runes.indices {
-    let startOK = i == 0 || !alnum[i - 1]
-    var node: Node? = eng.root
-    for j in i..<min(runes.count, i + eng.maxLen + 10) {
-      if alnum[j] {
-        node = node?.next[runes[j]]
-        if node == nil { break }
-        if !(node!.out.isEmpty) && startOK && (j + 1 >= runes.count || !alnum[j + 1]) {
-          for idx in node!.out { hits.append(Hit(idx: idx, start: i, end: j + 1)) }
-        }
-      } else {
-        if let child = node?.next[runes[j]] {
-          node = child
-          if !(node!.out.isEmpty) {
-            for idx in node!.out {
-              if eng.free[idx] || (startOK && (j + 1 >= runes.count || !alnum[j + 1])) {
-                hits.append(Hit(idx: idx, start: i, end: j + 1))
-              }
-            }
-          }
-        }
-        // Tanpa child: skip separator, node tetap (mendukung evasion).
-      }
-    }
-  }
+  var hits = scan(eng, Array(normalize(original)))
   hits.sort { a, b in a.start != b.start ? a.start < b.start : (a.end != b.end ? a.end > b.end : a.idx < b.idx) }
   var kept: [Hit] = []
   for h in hits { if let last = kept.last, last.end >= h.end { continue }; kept.append(h) }

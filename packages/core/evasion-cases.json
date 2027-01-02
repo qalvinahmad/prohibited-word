@@ -1,0 +1,14 @@
+{
+  "note": "Dipakai tes di semua paket: hasil kelima mesin harus sama. Opsi: lang id + jv.",
+  "lang": ["id", "jv"],
+  "blocked": [
+    "@nj1ng", "ba🔥bi kau", "b🔥a🔥b🔥i", "an🔥j1ng", "4🔥njing", "@nj🔥1ng", "4nj1ng", "4 n j 1 n g", "a n j i n g", "a.n.j.i.n.g", "ko.ntol", "b_a_b_i", "g0bl0k", "b4b1",
+    "babi!", "babi!!!", "b4b1!", "4njing!", "(anjing)", "dasar (b4bi)", "(goblok", "(4njing kau", "\"babi\"", "babi?!",
+    "anjiiing", "anjinggggg", "baaabiii", "taiii", "b4b111", "k*ntol", "k*nt*l", "k**tol", "a*jing lu", "кontol", "аnjing", "bаbi", "kоntоl",
+    "bgst", "bgsat", "kntol", "ajng", "ngentod", "kamu asw", "dasar jancik", "ANJING", "ｂａｂｉ"
+  ],
+  "clean": [
+    "terima kasih", "terima kasih banyak!", "beli tol dong", "klik tombolnya", "main lawan bot", "ruang 741", "kode-741", "skor:741!", "main.741.ruang", "741", "bayar 741 ribu", "7-4-1", "bab 1", "bab 1!", "skor 8481",
+    "kasihan dia", "lagi ngapain bikin apa", "robot ini lucu", "halo apa kabar", "banget", "bangeeet", "haiii semua", "babibu", "2*3=6", "b*i", "***", "!!!", "(ya)", "mantap!!! 🔥🔥", "jam 7.41", "аnjаy", "привет", "8 4 8 1"
+  ]
+}

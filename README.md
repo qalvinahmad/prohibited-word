@@ -48,6 +48,9 @@ validate('piss off', { locale: 'en-US' });
 
 contains('you are sh1t');                   // true  (leet-speak)
 contains('f.u.c.k you');                    // true  (separator evasion)
+contains('ba🔥bi kau');                      // true  (emoji inside a word)
+contains('anjiiing');                       // true  (stretched letters)
+contains('k*ntol');                         // true  (masked letter)
 contains('hello how are you');              // false
 contains('Scunthorpe');                     // false (no Scunthorpe false-positives)
 validate('good 👍', { locale: 'en-AU' }); // flagged — clean for en-US (region-aware emoji)
@@ -164,7 +167,7 @@ To avoid overclaiming and ensure reliability, dataset coverage is categorized in
 | 50 | Hindi | `hi` | Tier 1 (Curated) | 755 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-hi) |
 | 51 | Hungarian | `hu` | Tier 1 (Curated) | 296 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-hu) |
 | 52 | Icelandic | `is` | Tier 1 (Curated) | 137 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-is) |
-| 53 | Indonesian | `id` | Tier 1 (Curated) | 582 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-id) |
+| 53 | Indonesian | `id` | Tier 1 (Curated) | 495 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-id) |
 | 54 | Irish | `ga` | Tier 3 (Starter) | 5 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-ga) |
 | 55 | Italian | `it` | Tier 1 (Curated) | 1,749 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-it) |
 | 56 | Japanese | `ja` | Tier 1 (Curated) | 420 | [Detail](https://qalvinahmad.github.io/prohibited-word/#words-ja) |

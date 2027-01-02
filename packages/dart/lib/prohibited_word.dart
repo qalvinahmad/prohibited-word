@@ -11,6 +11,7 @@ const _leet = {'@': 'a', '4': 'a', '8': 'b', '(': 'c', '3': 'e', '1': 'i', '!': 
 const _fold = {'à': 'a', 'á': 'a', 'â': 'a', 'ã': 'a', 'ä': 'a', 'å': 'a', 'è': 'e', 'é': 'e', 'ê': 'e', 'ë': 'e', 'ì': 'i', 'í': 'i', 'î': 'i', 'ï': 'i', 'ò': 'o', 'ó': 'o', 'ô': 'o', 'õ': 'o', 'ö': 'o', 'ù': 'u', 'ú': 'u', 'û': 'u', 'ü': 'u', 'ñ': 'n', 'ç': 'c', 'ý': 'y', 'ÿ': 'y'};
 
 final _alnum = RegExp(r'\p{L}|\p{N}', unicode: true);
+final _letter = RegExp(r'\p{L}', unicode: true);
 
 bool _isEmoji(int rune) {
   if (rune == 0xFE0F || rune == 0x200D || (rune >= 0x1F3FB && rune <= 0x1F3FF)) return false;
@@ -19,18 +20,78 @@ bool _isEmoji(int rune) {
       (rune >= 0x1F000 && rune <= 0x1FAFF);
 }
 
-String normalize(String? text) {
-  final s = (text ?? '').toLowerCase();
-  final buf = StringBuffer();
-  for (final r in s.runes) {
-    final c = String.fromCharCode(r);
-    if (_isEmoji(r)) {
-      buf.write(' ');
-      buf.write(c);
-      buf.write(' ');
-    } else {
-      buf.write(_leet[c] ?? _fold[c] ?? c);
+// Huruf Kiril yang bentuknya sama dengan Latin; hanya dipakai pada token yang mencampur keduanya ('кontol').
+const _lookalike = {'а': 'a', 'в': 'b', 'е': 'e', 'ѕ': 's', 'і': 'i', 'ј': 'j', 'к': 'k', 'м': 'm', 'н': 'h', 'о': 'o', 'р': 'p', 'с': 'c', 'т': 't', 'у': 'y', 'х': 'x'};
+
+final _space = RegExp(r'\s');
+final _digit = RegExp('[0-9]');
+
+bool _letterLike(String c) => _alnum.hasMatch(c) || '@(\$+#'.contains(c);
+
+/// Leet + huruf mirip, per token (panjang tetap). Token berangka tanpa huruf ('741') dibiarkan;
+/// '!' penutup ('babi!') dan '(' pembuka ('(anjing)') bukan huruf. Lihat NORMALIZER.md.
+List<String> _foldLeet(List<String> chars) {
+  final out = [...chars];
+  final tokens = <(int, int)>[];
+  for (var i = 0; i < chars.length; i++) {
+    if (_space.hasMatch(chars[i])) continue;
+    final start = i;
+    while (i < chars.length && !_space.hasMatch(chars[i])) {
+      i++;
     }
+    tokens.add((start, i));
+  }
+  final word = [for (final (s, e) in tokens) chars.sublist(s, e).any((c) => c == '@' || _letter.hasMatch(c))];
+  final live = [for (var t = 0; t < tokens.length; t++) word[t] || !chars.sublist(tokens[t].$1, tokens[t].$2).any(_digit.hasMatch)];
+  // Deret token satu huruf ('4 n j 1 n g') dinilai bersama.
+  for (var i = 0; i < tokens.length; i++) {
+    var j = i;
+    while (j < tokens.length && tokens[j].$2 - tokens[j].$1 == 1) {
+      j++;
+    }
+    if (j > i) {
+      if (word.sublist(i, j).contains(true)) live.fillRange(i, j, true);
+      i = j - 1;
+    }
+  }
+  for (var t = 0; t < tokens.length; t++) {
+    if (!live[t]) continue;
+    final (s, e) = tokens[t];
+    final latin = chars.sublist(s, e).any((c) => c.compareTo('a') >= 0 && c.compareTo('z') <= 0);
+    for (var k = s; k < e; k++) {
+      final c = chars[k];
+      if (latin) out[k] = _lookalike[c] ?? c;
+      if (!_leet.containsKey(c)) continue;
+      if (c == '(' && k == s) continue;
+      if (_digit.hasMatch(c)) {
+        // Angka utuh 2+ digit di dalam token ('kode-741') tetap angka.
+        var a = k, b = k + 1;
+        while (a > s && _digit.hasMatch(chars[a - 1])) {
+          a--;
+        }
+        while (b < e && _digit.hasMatch(chars[b])) {
+          b++;
+        }
+        if (b - a > 1 && !(a > s && _letterLike(chars[a - 1])) && !(b < e && _letterLike(chars[b]))) continue;
+      }
+      if (c == '!') {
+        var next = k + 1;
+        while (next < e && chars[next] == '!') {
+          next++;
+        }
+        if (next >= e || !_letterLike(chars[next])) continue;
+      }
+      out[k] = _leet[c]!;
+    }
+  }
+  return out;
+}
+
+String normalize(String? text) {
+  final chars = (text ?? '').toLowerCase().runes.map(String.fromCharCode).map((c) => _fold[c] ?? c).toList();
+  final buf = StringBuffer();
+  for (final c in _foldLeet(chars)) {
+    buf.write(_isEmoji(c.runes.first) ? ' $c ' : c);
   }
   return buf.toString().replaceAll(RegExp(r'\s+'), ' ').trim();
 }
@@ -220,12 +281,16 @@ class _Engine {
   final List<String> types;
   final List<String> actions;
   final List<bool> free;
+
+  /// Panjang tiap pola.
+  final List<int> lens = [];
   final _Node root = _Node();
   int maxLen = 0;
   _Engine(this.words, this.categories, this.severities, this.vias, this.confs, this.detectors, this.types, this.actions, List<String> patterns, this.free) {
     for (var i = 0; i < patterns.length; i++) {
       final p = patterns[i].split('');
       if (p.length > maxLen) maxLen = p.length;
+      lens.add(p.length);
       var node = root;
       for (final ch in p) {
         node = node.next.putIfAbsent(ch, () => _Node());
@@ -428,6 +493,72 @@ class ValidationResult {
   ValidationResult(this.isValid, this.needsReview, this.needsHelp, this.maxSeverity, this.found);
 }
 
+/// Aturan penelusuran ada di NORMALIZER.md ("Matching").
+List<_Hit> _scan(_Engine eng, List<String> runes) {
+  final n = runes.length;
+  final alnum = runes.map((c) => _alnum.hasMatch(c)).toList();
+  // Huruf ke-2 dan seterusnya dari deret 3+ huruf yang sama ('anjiiing') boleh dilewati.
+  final repeat = List.filled(n, false);
+  for (var i = 0; i < n;) {
+    var j = i + 1;
+    while (j < n && runes[j] == runes[i]) {
+      j++;
+    }
+    if (j - i >= 3 && alnum[i]) repeat.fillRange(i + 1, j, true);
+    i = j;
+  }
+  final hits = <_Hit>[];
+  for (var i = 0; i < n; i++) {
+    final startOk = i == 0 || !alnum[i - 1];
+    if (alnum[i] && !startOk) continue; // pola bebas-boundary tidak pernah diawali huruf/angka
+    var nodes = <_Node>[eng.root];
+    var masked = <_Node>[]; // node yang dicapai dengan menebak huruf di balik '*'
+    var masks = 0, skipped = 0;
+    void emit(List<_Node> list, int minLen, int j) {
+      final bounded = startOk && (j + 1 >= n || !alnum[j + 1]);
+      for (final node in list) {
+        for (final idx in node.out) {
+          if (eng.lens[idx] < minLen || !(bounded || (eng.free[idx] && !alnum[j]))) continue;
+          hits.add(_Hit(idx, i, j + 1));
+        }
+      }
+    }
+
+    for (var j = i; j < n && j < i + eng.maxLen + 10 + skipped; j++) {
+      final c = runes[j];
+      if (alnum[j]) {
+        List<_Node> step(List<_Node> list) => <_Node>{
+              for (final node in list) ...[
+                if (node.next[c] != null) node.next[c]!,
+                if (repeat[j] && j > i) node,
+              ],
+            }.toList();
+        nodes = step(nodes);
+        masked = step(masked);
+        if (nodes.isEmpty && masked.isEmpty) break;
+        if (repeat[j]) skipped++;
+        emit(nodes, 0, j);
+        emit(masked, 4, j);
+      } else {
+        final guess = <_Node>[];
+        if (c == '*' && masks < 2 && j > i && j + 1 < n && (alnum[j - 1] || runes[j - 1] == '*') && (alnum[j + 1] || runes[j + 1] == '*')) {
+          masks++;
+          for (final node in [...nodes, ...masked]) {
+            node.next.forEach((ch, child) {
+              if (_alnum.hasMatch(ch)) guess.add(child);
+            });
+          }
+        }
+        final moved = [for (final node in nodes) if (node.next[c] != null) node.next[c]!];
+        nodes = [for (final node in nodes) node.next[c] ?? node];
+        masked = [for (final node in masked) node.next[c] ?? node, ...guess];
+        emit(moved, 0, j);
+      }
+    }
+  }
+  return hits;
+}
+
 ValidationResult validate(String? text, {List<String>? categories, List<String>? lang, String? locale, String? region, int minSeverity = 1, double minConfidence = 0, List<String>? detectors, List<String>? types, List<String> customWords = const [], List<String> whitelist = const []}) {
   final original = text ?? '';
   if (original.trim().isEmpty) return ValidationResult(true, false, false, 0, []);
@@ -441,36 +572,7 @@ ValidationResult validate(String? text, {List<String>? categories, List<String>?
   final reg = region ?? loc['region'] ?? '';
   final white = whitelist.map((w) => w.toLowerCase()).toSet();
   final eng = _getEngine(langs, reg, categories, minSeverity, minConfidence, dets, types, customWords.map((w) => w.toLowerCase()).toList(), white);
-  final runes = normalize(original).split('');
-  final alnum = runes.map((c) => _alnum.hasMatch(c)).toList();
-  final free = eng.free;
-  final hits = <_Hit>[];
-  for (var i = 0; i < runes.length; i++) {
-    final startOk = i == 0 || !alnum[i - 1];
-    _Node? node = eng.root;
-    for (var j = i; j < runes.length && j < i + eng.maxLen + 10; j++) {
-      if (alnum[j]) {
-        node = node?.next[runes[j]];
-        if (node == null) break;
-        if (node.out.isNotEmpty && startOk && (j + 1 >= runes.length || !alnum[j + 1])) {
-          for (final idx in node.out) {
-            hits.add(_Hit(idx, i, j + 1));
-          }
-        }
-      } else {
-        final child = node?.next[runes[j]];
-        if (child == null) continue;
-        node = child;
-        if (node.out.isNotEmpty) {
-          for (final idx in node.out) {
-            if (free[idx] || (startOk && (j + 1 >= runes.length || !alnum[j + 1]))) {
-              hits.add(_Hit(idx, i, j + 1));
-            }
-          }
-        }
-      }
-    }
-  }
+  final hits = _scan(eng, normalize(original).split(''));
   hits.sort((a, b) => a.start != b.start ? a.start - b.start : (b.end != a.end ? b.end - a.end : a.idx - b.idx));
   final kept = <_Hit>[];
   for (final h in hits) {

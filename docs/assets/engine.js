@@ -15,10 +15,61 @@
   var HAS_ALNUM = /[\p{L}\p{N}]/u;
   var EDGE_STRIP = /^[^\p{L}\p{N}\p{Extended_Pictographic}]+|[^\p{L}\p{N}\p{Extended_Pictographic}]+$/gu;
 
+  // Huruf Kiril yang bentuknya sama dengan Latin; hanya dipakai pada token yang mencampur keduanya ('кontol').
+  const LOOKALIKE = { а: 'a', в: 'b', е: 'e', ѕ: 's', і: 'i', ј: 'j', к: 'k', м: 'm', н: 'h', о: 'o', р: 'p', с: 'c', т: 't', у: 'y', х: 'x' };
+  // Leet + huruf mirip, per token (panjang tetap). Token berangka tanpa huruf ('741') dibiarkan;
+  // '!' penutup ('babi!') dan '(' pembuka ('(anjing)') bukan huruf. Lihat NORMALIZER.md.
+  const DIGIT = /[0-9]/;
+  const letterLike = (c) => ALNUM.test(c) || '@($+#'.includes(c);
+  const foldLeet = (chars) => {
+    const out = [...chars];
+    const tokens = [];
+    for (let i = 0; i < chars.length; i++) {
+      if (/\s/.test(chars[i])) continue;
+      const start = i;
+      while (i < chars.length && !/\s/.test(chars[i])) i++;
+      tokens.push([start, i]);
+    }
+    const word = tokens.map(([s, e]) => chars.slice(s, e).some((c) => c === '@' || /\p{L}/u.test(c)));
+    const live = tokens.map(([s, e], t) => word[t] || !chars.slice(s, e).some((c) => c >= '0' && c <= '9'));
+    // Deret token satu huruf ('4 n j 1 n g') dinilai bersama.
+    for (let i = 0; i < tokens.length; i++) {
+      let j = i;
+      while (j < tokens.length && tokens[j][1] - tokens[j][0] === 1) j++;
+      if (word.slice(i, j).includes(true)) live.fill(true, i, j);
+      if (j > i) i = j - 1;
+    }
+    tokens.forEach(([s, e], t) => {
+      if (!live[t]) return;
+      const latin = chars.slice(s, e).some((c) => c >= 'a' && c <= 'z');
+      for (let k = s; k < e; k++) {
+        const c = chars[k];
+        if (latin && LOOKALIKE[c]) out[k] = LOOKALIKE[c];
+        if (!LEET[c]) continue;
+        if (c === '(' && k === s) continue;
+        if (DIGIT.test(c)) {
+          // Angka utuh 2+ digit di dalam token ('kode-741') tetap angka.
+          let a = k;
+          let b = k + 1;
+          while (a > s && DIGIT.test(chars[a - 1])) a--;
+          while (b < e && DIGIT.test(chars[b])) b++;
+          if (b - a > 1 && !(a > s && letterLike(chars[a - 1])) && !(b < e && letterLike(chars[b]))) continue;
+        }
+        if (c === '!') {
+          let next = k + 1;
+          while (next < e && chars[next] === '!') next++;
+          if (next >= e || !letterLike(chars[next])) continue;
+        }
+        out[k] = LEET[c];
+      }
+    });
+    return out;
+  };
+
   function normalize(text) {
-    var s = String(text == null ? '' : text).toLowerCase();
+    let s = String(text ?? '').toLowerCase();
     s = s.normalize('NFKD').replace(DIA, '');
-    s = Array.from(s).map(function (c) { return LEET[c] || c; }).join('');
+    s = foldLeet([...s]).join('');
     s = s.replace(EMOJI_WRAP, ' $1 ');
     return s.replace(/\s+/g, ' ').trim();
   }
@@ -135,29 +186,66 @@
     return root;
   }
 
-  function scanTrie(root, runes, isAlnum, free, hits) {
-    var n = runes.length;
-    for (var i = 0; i < n; i++) {
-      var startBoundary = i === 0 || !isAlnum[i - 1];
-      var node = root;
-      for (var j = i; j < n && j < i + root.max + 10; j++) {
+  // Aturan penelusuran ada di NORMALIZER.md ("Matching"). `lens[idx]` = panjang pola.
+  function scanTrie(root, runes, isAlnum, free, lens, hits) {
+    const n = runes.length;
+    // Huruf ke-2 dan seterusnya dari deret 3+ huruf yang sama ('anjiiing') boleh dilewati.
+    const repeat = new Array(n).fill(false);
+    for (let i = 0; i < n; ) {
+      let j = i + 1;
+      while (j < n && runes[j] === runes[i]) j++;
+      if (j - i >= 3 && isAlnum[i]) repeat.fill(true, i + 1, j);
+      i = j;
+    }
+    for (let i = 0; i < n; i++) {
+      const startBoundary = i === 0 || !isAlnum[i - 1];
+      if (isAlnum[i] && !startBoundary) continue; // pola bebas-boundary tidak pernah diawali huruf/angka
+      let nodes = [root];
+      let masked = []; // node yang dicapai dengan menebak huruf di balik '*'
+      let masks = 0;
+      let skipped = 0;
+      const emit = (list, minLen, j) => {
+        const bounded = startBoundary && (j + 1 >= n || !isAlnum[j + 1]);
+        for (const node of list) {
+          for (const idx of node.out) {
+            if (lens[idx] < minLen || !(bounded || (free[idx] && !isAlnum[j]))) continue;
+            hits.push({ idx, start: i, end: j + 1 });
+          }
+        }
+      };
+      for (let j = i; j < n && j < i + root.max + 10 + skipped; j++) {
+        const c = runes[j];
         if (isAlnum[j]) {
-          node = node.next.get(runes[j]);
-          if (!node) break;
-          if (node.out.length && startBoundary && (j + 1 >= n || !isAlnum[j + 1])) {
-            node.out.forEach(function (idx) { hits.push({ idx: idx, start: i, end: j + 1 }); });
-          }
+          const step = (list) => {
+            const out = new Set();
+            for (const node of list) {
+              const child = node.next.get(c);
+              if (child) out.add(child);
+              if (repeat[j] && j > i) out.add(node);
+            }
+            return [...out];
+          };
+          nodes = step(nodes);
+          masked = step(masked);
+          if (!nodes.length && !masked.length) break;
+          if (repeat[j]) skipped++;
+          emit(nodes, 0, j);
+          emit(masked, 4, j);
         } else {
-          var child = node.next.get(runes[j]);
-          if (!child) continue;
-          node = child;
-          if (node.out.length) {
-            node.out.forEach(function (idx) {
-              if (free[idx] || (startBoundary && (j + 1 >= n || !isAlnum[j + 1]))) {
-                hits.push({ idx: idx, start: i, end: j + 1 });
-              }
-            });
+          const wild = c === '*' && masks < 2 && j > i && j + 1 < n && (isAlnum[j - 1] || runes[j - 1] === '*') && (isAlnum[j + 1] || runes[j + 1] === '*');
+          const guess = [];
+          if (wild) {
+            masks++;
+            for (const node of [...nodes, ...masked]) for (const [ch, child] of node.next) if (ALNUM.test(ch)) guess.push(child);
           }
+          const moved = [];
+          nodes = nodes.map((node) => {
+            const child = node.next.get(c);
+            if (child) moved.push(child);
+            return child ?? node;
+          });
+          masked = masked.map((node) => node.next.get(c) ?? node).concat(guess);
+          emit(moved, 0, j);
         }
       }
     }
@@ -251,7 +339,7 @@
     });
     o.customWords.forEach(function (w) { push(w, 'custom', 2, 'custom', undefined, 1.0, 'profanity', 'profanity', 'block'); });
     var patterns = entries.map(function (e, idx) { return { p: entryPattern(e.word), idx: idx }; });
-    t = { entries: entries, free: free, trie: buildTrie(patterns) };
+    t = { entries: entries, free: free, lens: patterns.map(function (x) { return Array.from(x.p).length; }), trie: buildTrie(patterns) };
     if (trieCache.size > 32) trieCache.delete(trieCache.keys().next().value);
     trieCache.set(key, t);
     return t;
@@ -294,8 +382,9 @@
       pos += c.length;
       const folded = [...c.toLowerCase().normalize('NFKD').replace(DIA, '')];
       if (!folded.length && flat.length) flat[flat.length - 1].end = pos;
-      for (const f of folded) flat.push({ ch: LEET[f] ?? f, start, end: pos });
+      for (const f of folded) flat.push({ ch: f, start, end: pos });
     }
+    foldLeet(flat.map((r) => r.ch)).forEach((c, i) => { flat[i].ch = c; });
     const out = [];
     const space = (at) => { if (out.length && out[out.length - 1].ch !== ' ') out.push({ ch: ' ', start: at, end: at }); };
     for (let i = 0; i < flat.length; i++) {
@@ -317,7 +406,7 @@
     const runes = Array.from(norm);
     const isAlnum = runes.map((c) => ALNUM.test(c));
     const hits = [];
-    scanTrie(t.trie, runes, isAlnum, t.free, hits);
+    scanTrie(t.trie, runes, isAlnum, t.free, t.lens, hits);
     hits.sort((a, b) => a.start - b.start || b.end - a.end || a.idx - b.idx);
     const kept = [];
     for (const h of hits) {
